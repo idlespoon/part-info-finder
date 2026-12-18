@@ -22,7 +22,7 @@
     "@neondatabase/serverless": "^0.10.4",
     "drizzle-orm": "^0.45.4",
     "next": "15.5.31",
-    "react": "19.1.4",
+    "react": "19.3.1",
     "react-dom": "19.1.4",
     "zod": "^4.6.7"
   },
