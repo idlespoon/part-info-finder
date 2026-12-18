@@ -10,6 +10,7 @@ import {
   type IdentifyMode,
 } from '@/lib/identify/workspace';
 import { RFQ_DRAFT_KEY, createRfqDraft, serializeRfqDraft } from '@/lib/rfq/draft';
+import { USER_ERRORS } from '@/lib/errors/user-facing';
 import type { IdentifySession } from '@/lib/types';
 
 interface SourcingOffer {
@@ -89,14 +90,14 @@ export function IdentifyWorkspace({
       Array.from(files).forEach((file) => form.append('files', file));
       const response = await fetch('/api/uploads', { method: 'POST', body: form });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Upload failed.');
+      if (!response.ok) throw new Error(data.error || USER_ERRORS.uploadFailed);
       setFileIds((current) => [...current, ...data.files.map((file: { id: string }) => file.id)]);
       setFileNames((current) => [
         ...current,
         ...data.files.map((file: { originalName: string }) => file.originalName),
       ]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Upload failed.');
+      setError(err instanceof Error ? err.message : USER_ERRORS.uploadFailed);
     } finally {
       setBusy(false);
     }
@@ -113,13 +114,17 @@ export function IdentifyWorkspace({
         body: JSON.stringify({ text, partNumber, equipment, characteristics, dimensions, fileIds }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Identification failed.');
+      if (!response.ok) {
+        throw new Error(
+          response.status >= 500 ? USER_ERRORS.identificationFailed : data.error || USER_ERRORS.identificationFailed
+        );
+      }
       const detail = await fetch(`/api/identify/${data.session.id}`);
       const detailJson = await detail.json();
-      if (!detail.ok) throw new Error(detailJson.error || 'Could not load results.');
+      if (!detail.ok) throw new Error(detailJson.error || USER_ERRORS.identificationFailed);
       setPayload(detailJson);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Identification failed.');
+      setError(err instanceof Error ? err.message : USER_ERRORS.identificationFailed);
     } finally {
       setBusy(false);
     }
@@ -144,11 +149,11 @@ export function IdentifyWorkspace({
         }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Could not save answers.');
+      if (!response.ok) throw new Error(data.error || USER_ERRORS.clarificationFailed);
       const detail = await fetch(`/api/identify/${payload.session.id}`);
       setPayload(await detail.json());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Clarification failed.');
+      setError(err instanceof Error ? err.message : USER_ERRORS.clarificationFailed);
     } finally {
       setBusy(false);
     }
@@ -162,7 +167,7 @@ export function IdentifyWorkspace({
     });
     const data = await response.json();
     if (!response.ok) {
-      setError(data.error || 'Referral failed.');
+      setError(data.error || USER_ERRORS.referralFailed);
       return;
     }
     setRfqMessage(data.notice);

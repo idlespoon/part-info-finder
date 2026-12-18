@@ -9,6 +9,8 @@ import {
   serializeRfqDraft,
   type RfqDraft,
 } from '@/lib/rfq/draft';
+import { signInRedirectUrl } from '@/lib/auth/redirect';
+import { USER_ERRORS } from '@/lib/errors/user-facing';
 
 interface RfqComposerProps {
   clerkEnabled: boolean;
@@ -86,32 +88,39 @@ function RfqComposerInner({
     }
     if (clerkEnabled && !signedIn) {
       window.sessionStorage.setItem(RFQ_DRAFT_KEY, serializeRfqDraft(draft));
-      const redirect = encodeURIComponent('/rfq/new?resume=1');
-      window.location.href = `/sign-in?redirect_url=${redirect}`;
+      window.location.href = signInRedirectUrl();
       return;
     }
 
-    const response = await fetch('/api/rfq', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title,
-        notes,
-        contactEmail: email,
-        quantity,
-        partId,
-        offeringId,
-        sessionId,
-        evidenceFileIds,
-      }),
-    });
-    const data = await response.json();
-    if (!response.ok) {
-      setMessage(data.error || 'RFQ failed.');
-      return;
+    try {
+      const response = await fetch('/api/rfq', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title,
+          notes,
+          contactEmail: email,
+          quantity,
+          partId,
+          offeringId,
+          sessionId,
+          evidenceFileIds,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setMessage(
+          response.status === 401
+            ? USER_ERRORS.authRequired
+            : data.error || USER_ERRORS.rfqSubmitFailed
+        );
+        return;
+      }
+      window.sessionStorage.removeItem(RFQ_DRAFT_KEY);
+      setMessage(`RFQ submitted for the signed-in buyer. Reference ${data.rfq.id}.`);
+    } catch {
+      setMessage(USER_ERRORS.rfqSubmitFailed);
     }
-    window.sessionStorage.removeItem(RFQ_DRAFT_KEY);
-    setMessage(`RFQ submitted for the signed-in buyer. Reference ${data.rfq.id}.`);
   }
 
   return (

@@ -1,8 +1,8 @@
-# PartIntel web application — Build 0.3.2
+# PartIntel web application — Build 0.3.4
 
-Local Next.js application for multimodal industrial part identification and sourcing. Build 0.3.2 preserves 0.3.1 identification and adds durable persistence, authentication enforcement, and preview-deployment readiness.
+Local Next.js application for multimodal industrial part identification and sourcing. Build 0.3.4 stabilizes authentication, ownership checks, buyer-safe errors, and release readiness on top of Build 0.3.3.
 
-This build is **not approved for public deployment**.
+Public production promotion of this build requires Founder approval. Do not merge `main` from this worktree.
 
 ## Requirements
 
@@ -19,6 +19,7 @@ npm install
 npm test
 npm run typecheck
 npm run lint
+npm run build
 npm run dev
 ```
 
@@ -34,4 +35,4 @@ On this Windows machine, a short junction `D:\pi-web` points at `partinfo-finder
 - Partial part numbers are not treated as exact documented matches.
 - AI hypotheses, catalog matches, technical compatibility, and supplier offers stay separately labeled.
 - Demonstration catalog records follow contract `0.3.1` and are not live supplier data.
-- Do not deploy until the founder reviews this build.
+- Buyer-facing failures use plain language. Technical diagnostics stay in server logs.

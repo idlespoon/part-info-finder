@@ -3,6 +3,7 @@ import { canAccessOwnedRecord } from '@/lib/auth/access';
 import { readOwnerKey } from '@/lib/auth/owner';
 import { readClerkUser } from '@/lib/auth/session';
 import { getSession } from '@/lib/store/persist';
+import { USER_ERRORS } from '@/lib/errors/user-facing';
 import { toApprovedProductRecord, offerVerificationLabel, toCatalogOfferContract } from '@/lib/catalog/contract';
 import { getSupplier, listOfferingsForPart } from '@/lib/catalog/repository';
 import { scoreOffering } from '@/lib/compare/score';
@@ -18,7 +19,7 @@ export async function GET(
   const { sessionId } = await context.params;
   const session = await getSession(sessionId);
   if (!session || !canAccessOwnedRecord(session, ownerKey, clerk.userId)) {
-    return NextResponse.json({ error: 'Identification session not found.' }, { status: 404 });
+    return NextResponse.json({ error: USER_ERRORS.sessionNotFound }, { status: 404 });
   }
 
   const sourcing = session.matches.map((match) => {

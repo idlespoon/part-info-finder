@@ -1,4 +1,4 @@
-# Production Readiness — PartIntel Build 0.3.2
+# Production Readiness — PartIntel Build 0.3.4
 
 **Date:** 2026-12-18  
 **Branch:** `feature/mvp-0.3.1`  
@@ -9,90 +9,47 @@
 
 | Gate | Status |
 |------|--------|
-| Local 0.3.2 application work | Implemented |
-| Automated tests, typecheck, lint, production build | Passed |
-| Feature-branch commit | Earlier 0.3.2 commit is on GitHub; later persistence and cookie fixes are deployed and uncommitted |
-| Pull request | https://github.com/idlespoon/part-info-finder/pull/15 |
-| Vercel preview | Operational |
-| Neon preview and production databases | Connected and migrated |
-| Clerk | Existing `my-part-info` application; production email sign-in UI live |
-| `partinfo.work` production | Serving the PartIntel MVP |
-| Founder public-deploy approval | Granted by the request to put the MVP on `partinfo.work` |
+| Build 0.3.3 source on GitHub | Complete: `4e743f2` |
+| Build 0.3.4 local stabilization | Implemented; push awaits Founder approval |
+| Vercel preview | Ready 0.3.3 preview remains available |
+| Neon preview and production databases | Connected; no new 0.3.4 migration |
+| Clerk Core 3 | Present on the feature branch and 0.3.3 preview |
+| `partinfo.work` production | Currently serving `main` / ClerkJS 5 |
+| Founder approval for 0.3.4 push | Requested |
+| Founder approval for production promotion | Not granted in this pass |
 | Merge to `main` | Not performed |
 
 ## Git
 
 The dedicated worktree remains on `feature/mvp-0.3.1`. `main` was not merged. No force-push was used.
 
-The production deployment currently includes uncommitted fixes in:
+## Authentication
 
-- `partinfo-finder/lib/identify/pipeline.ts`
-- `partinfo-finder/middleware.ts`
-
-Those files should be committed and pushed if the Git branch must match production.
-
-## Tests
-
-| Command | Result |
-|---------|--------|
-| `npm test` | 31 passed |
-| `npm run typecheck` | Passed |
-| `npm run lint` | Passed |
-| Vercel production build | Passed |
-
-## Live checks
-
-- Homepage, identify, search, compare, RFQ form, and sign-in loaded on `partinfo.work`
-- Identification persisted and could be read back with the owner cookie
-- Unsigned RFQ returned 401
-- Unsigned `/admin` asked for an administrator sign-in
-- Demonstration catalog labeling remained visible
-- Paid AI stayed off
+The existing Clerk application was reused. Production keys are present. Live sign-in is currently on Core 2 because production follows `main`. Signed-in RFQ, sign-out, ownership, and admin scenarios still need real Clerk users after an approved Core 3 promotion.
 
 ## Database
 
-Preview uses Neon resource `partintel-mvp`. Production uses `partintel-mvp-prod`. Schema `0000` and `0001` were applied to both.
-
-## Authentication
-
-The existing Clerk application was reused. Production DNS, SSL, and mail records are in place. Email sign-in is available. Social providers without production credentials were disabled so the sign-in card does not offer broken Google or Vercel buttons.
-
-A full signed-in session was not completed in this pass, so signed-in RFQ ownership is still unverified.
+No destructive migrations are required for 0.3.4. Identification sessions, RFQs, referrals, and user associations remain on the existing 0.3.2 schema.
 
 ## Security findings
 
 Implemented:
 
 - Secrets stay in Vercel environment variables
-- Server-side ownership checks for sessions, RFQs, and files
+- Server-side ownership checks
 - RFQ sign-in required when Clerk is configured
-- Admin console blocked for unsigned visitors
+- Buyer-safe error messages with server-side diagnostics
 - Paid AI remains off
 
 Open items:
 
-- Rate limits are in-memory and will not coordinate across Vercel instances
+- Live production is not currently the Core 3 build
+- `PARTINTEL_ADMIN_USER_IDS` is unset
+- Rate limits are in-memory
 - File bytes in Neon are stored as base64
-- No Clerk administrator user IDs were configured
-- Signed-in RFQ ownership still needs a live user session
+- Signed-in ownership still needs a live user session
+- `main` production deploys can overwrite a CLI alias
 
 ## Demonstration data
 
 The catalog, interpreter, supplier names, prices, and availability notes remain labeled as demonstration or unknown. Photograph recognition is not operational.
-
-## Known limitations
-
-- Demonstration interpretation does not read photographs
-- Catalog search still uses the labeled demo catalog
-- `mypartintel.com` was not modified
-- `main` was not merged
-- Social login is off in production until OAuth credentials are added
-
-## Estimated operating costs
-
-| Service | Current expectation |
-|---------|---------------------|
-| Vercel Pro | Production and preview on the existing team plan |
-| Neon Free | Two Marketplace databases, preview and production |
-| Clerk | Existing application; production instance on `partinfo.work` |
-| Paid AI | $0 while `PARTINTEL_PAID_AI_AUTHORIZED=false` |

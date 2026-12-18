@@ -4,6 +4,7 @@ import { readClerkUser } from '@/lib/auth/session';
 import { upsertAppUser } from '@/lib/store/persist';
 import { runIdentification } from '@/lib/identify/pipeline';
 import { PaidAiNotAuthorizedError } from '@/lib/ai/provider';
+import { isRateLimitMessage, logServerError, USER_ERRORS } from '@/lib/errors/user-facing';
 
 export const runtime = 'nodejs';
 
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
         (body.fileIds && body.fileIds.length)
     );
     if (!hasInput) {
-      return NextResponse.json({ error: 'Provide a photo, description, part number, or document.' }, { status: 400 });
+      return NextResponse.json({ error: USER_ERRORS.identificationInput }, { status: 400 });
     }
     const clerk = await readClerkUser();
     if (clerk.userId) {
@@ -38,8 +39,14 @@ export async function POST(request: Request) {
     response.cookies.set(OWNER_COOKIE, ownerKey, { httpOnly: true, sameSite: 'lax', path: '/' });
     return response;
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Identification failed.';
-    const status = error instanceof PaidAiNotAuthorizedError ? 403 : message.includes('limit') ? 429 : 500;
-    return NextResponse.json({ error: message }, { status });
+    logServerError('identify', error);
+    if (error instanceof PaidAiNotAuthorizedError) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
+    const message = error instanceof Error ? error.message : '';
+    if (isRateLimitMessage(message)) {
+      return NextResponse.json({ error: USER_ERRORS.identificationLimit }, { status: 429 });
+    }
+    return NextResponse.json({ error: USER_ERRORS.identificationFailed }, { status: 500 });
   }
 }

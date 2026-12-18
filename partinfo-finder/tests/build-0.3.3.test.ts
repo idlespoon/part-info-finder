@@ -81,7 +81,7 @@ describe('session persistence, RFQ ownership, and admin authorization', () => {
 
   it('keeps unsigned RFQ submission blocked in the API source', () => {
     const source = readFileSync(path.join(root, 'app/api/rfq/route.ts'), 'utf8');
-    expect(source).toContain('Sign in to submit an RFQ.');
+    expect(source).toContain('USER_ERRORS.authRequired');
     expect(source).toContain('status: 401');
   });
 });
