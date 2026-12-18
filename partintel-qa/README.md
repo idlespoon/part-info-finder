@@ -1,4 +1,4 @@
-# PartIntel QA Foundation — Build 0.2.4
+# PartIntel QA Foundation — Build 0.2.5
 
 Local TypeScript package for CI validation, secret scanning, deterministic failure classification, root-cause grouping, GitHub Actions monitoring, founder approval queues, and daily development summaries.
 

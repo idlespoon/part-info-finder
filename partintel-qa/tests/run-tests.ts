@@ -480,6 +480,17 @@ test('n8n workflow execution reads local reports and writes a founder report', (
   assert.equal(founderReport.estimatedCostUsd, 0);
 });
 
+test('Dependabot policy holds incompatible majors and groups React packages', () => {
+  const policy = fs.readFileSync(path.join(__dirname, '..', '..', '..', '.github', 'dependabot.yml'), 'utf8');
+  assert.match(policy, /dependency-name: typescript/);
+  assert.match(policy, />=7\.0\.0/);
+  assert.match(policy, /dependency-name: eslint/);
+  assert.match(policy, /@typescript-eslint\/eslint-plugin/);
+  assert.match(policy, /eslint-config-next/);
+  assert.match(policy, /groups:/);
+  assert.match(policy, /- react-dom/);
+});
+
 test('QA reports can be written without touching application source', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'partintel-qa-'));
   const out = path.join(dir, 'analysis.json');

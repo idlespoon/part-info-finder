@@ -1,4 +1,4 @@
-# Orchestrator security — Build 0.2.3
+# Orchestrator security — Build 0.2.5
 
 The development orchestrator monitors GitHub Actions, classifies failures, and drafts founder reports. It does not modify code, open pull requests, merge, or deploy.
 
@@ -12,7 +12,7 @@ The development orchestrator monitors GitHub Actions, classifies failures, and d
 | Redaction | Failure logs and API errors pass through secret redaction |
 | Local reports only | Monitor, queue, cost, and summary files are gitignored |
 
-The current workstation `gh` login has broader `repo` scope. Prefer a fine-grained read-only token before any shared or scheduled use.
+The current workstation `gh` login has broader `repo` scope. Prefer a fine-grained read-only token before any shared or scheduled use. Token replacement steps are in [FOUNDER_LOCAL_OPS.md](./FOUNDER_LOCAL_OPS.md). The current login was not revoked.
 
 ## n8n controls
 
@@ -20,7 +20,8 @@ The current workstation `gh` login has broader `repo` scope. Prefer a fine-grain
 - The orchestrator workflow is importable and inactive
 - The workflow has a manual trigger only
 - No public webhook is defined
-- n8n reads local files under `/files/qa`; it does not store GitHub credentials
+- n8n reads local files under `/files/qa` or `/home/node/.n8n-files/qa`; it does not store GitHub credentials
+- The live container may still be mounted to the Supplier `local-files` directory until a founder remount; see [FOUNDER_LOCAL_OPS.md](./FOUNDER_LOCAL_OPS.md)
 - Importing or activating the workflow requires founder approval
 - Supplier Discovery workflows are not modified
 

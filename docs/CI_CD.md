@@ -10,7 +10,7 @@ Verified remote results on 2026-12-18:
 - First `main` push: [PartIntel security](https://github.com/idlespoon/part-info-finder/actions/runs/50342582614) succeeded
 - Open docs PR [#13](https://github.com/idlespoon/part-info-finder/pull/13) passed all five required checks
 
-Dependabot opened 12 update pull requests. Four of those currently pass CI (`checkout` v7, `setup-node` v7, `js-yaml` 5.6.0, `@clerk/nextjs` 7.15.0). The others fail because of breaking major bumps or unpaired `react` / `react-dom` updates. Those failures are useful diagnosis fixtures. They are not merged.
+Dependabot opened 12 update pull requests. Four of those currently pass CI (`checkout` v7, `setup-node` v7, `js-yaml` 5.6.0, `@clerk/nextjs` 7.15.0). The others fail because of breaking major bumps or unpaired `react` / `react-dom` updates. Build 0.2.5 holds those incompatible majors and groups the React packages. See [DEPENDABOT_POLICY.md](./DEPENDABOT_POLICY.md). Failed updates are not merged.
 
 Local testing on this workstation does not by itself prove a later GitHub Actions run.
 
