@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PartIntel Supplier Intelligence</title>
+  <link rel="stylesheet" href="/dashboard.css">
+</head>
+<body>
+  <div id="loginView" class="login-wrap hidden">
+    <form id="loginForm" class="login-card">
+      <p class="eyebrow">Internal review tool</p>
+      <h1>PartIntel Supplier Intelligence</h1>
+      <p class="subtitle">Supplier Discovery &amp; Human Verification</p>
+      <p class="help">Sign in with the local review passphrase. Reviewer identity is taken from the authenticated session.</p>
+      <label for="passphrase">Local review passphrase</label>
+      <input id="passphrase" name="passphrase" type="password" autocomplete="current-password" required>
+      <button type="submit">Sign in</button>
+      <p id="loginMessage" class="message" role="alert"></p>
+    </form>
+  </div>
+
+  <div id="appView" class="hidden">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">PartIntel</p>
+        <h1>PartIntel Supplier Intelligence</h1>
+        <p class="subtitle">Supplier Discovery &amp; Human Verification</p>
+      </div>
+      <div class="topbar-actions">
+        <p class="session-label" id="sessionLabel">Signed in</p>
+        <button type="button" id="logoutBtn" class="ghost">Sign out</button>
+      </div>
+    </header>
+
+    <nav class="queue-tabs" aria-label="Review queues">
+      <button type="button" class="tab active" id="supplierQueueTab">Supplier Verification</button>
+      <button type="button" class="tab" id="productQueueTab">Product Verification</button>
+    </nav>
+
+    <p class="notice">Local staging only. Discovery is not partnership, inventory, pricing, or compatibility. Quality scores measure record completeness, not supplier reliability. Demonstration records are labeled and cannot be commercially verified.</p>
+
+    <section class="cards" id="summaryCards" aria-label="Review summary"></section>
+    <p class="demo-counts" id="demoCounts"></p>
+
+    <section class="toolbar">
+      <div class="filters">
+        <label>Supplier name <input id="filterName" type="search" placeholder="Search name"></label>
+        <label>City <input id="filterCity" type="search" placeholder="City"></label>
+        <label>Product category
+          <select id="filterCategory">
+            <option value="all">All categories</option>
+            <option value="industrial_bearings">Industrial bearings</option>
+            <option value="electric_motors">Electric motors</option>
+            <option value="mechanical_power_transmission">Power transmission</option>
+            <option value="hydraulics">Hydraulics</option>
+            <option value="pneumatics">Pneumatics</option>
+            <option value="industrial_electrical">Industrial electrical</option>
+            <option value="general_mro">General MRO</option>
+          </select>
+        </label>
+        <label>Verification status
+          <select id="filterStatus">
+            <option value="all">All statuses</option>
+            <option value="UNVERIFIED">UNVERIFIED</option>
+            <option value="REVIEW_REQUIRED">REVIEW_REQUIRED</option>
+            <option value="VERIFIED">VERIFIED</option>
+            <option value="REJECTED">REJECTED</option>
+          </select>
+        </label>
+        <label>Data origin
+          <select id="filterOrigin">
+            <option value="all">All origins</option>
+            <option value="SOURCE_DISCOVERED_UNVERIFIED">SOURCE_DISCOVERED_UNVERIFIED</option>
+            <option value="SYNTHETIC_DEMONSTRATION">SYNTHETIC_DEMONSTRATION</option>
+            <option value="TEST_FIXTURE_NOT_REAL_RESEARCH">TEST_FIXTURE_NOT_REAL_RESEARCH</option>
+          </select>
+        </label>
+        <label>Duplicate status
+          <select id="filterDuplicate">
+            <option value="all">All duplicate states</option>
+            <option value="UNIQUE">UNIQUE</option>
+            <option value="DUPLICATE">DUPLICATE</option>
+            <option value="BRANCH">BRANCH</option>
+            <option value="SIMILAR_NAME">SIMILAR_NAME</option>
+            <option value="PARENT_SUBSIDIARY">PARENT_SUBSIDIARY</option>
+            <option value="CONFLICTING">CONFLICTING</option>
+          </select>
+        </label>
+        <label>Minimum data quality <input id="filterQuality" type="number" min="0" max="100" placeholder="0"></label>
+        <label>Sort by
+          <select id="sortBy">
+            <option value="researchPriorityScore">Research priority</option>
+            <option value="companyName">Supplier name</option>
+            <option value="dataQualityScore">Quality score</option>
+            <option value="discoveryTimestamp">Discovery date</option>
+            <option value="verificationStatus">Review status</option>
+          </select>
+        </label>
+        <label>Direction
+          <select id="sortDir">
+            <option value="desc">Descending</option>
+            <option value="asc">Ascending</option>
+          </select>
+        </label>
+      </div>
+      <div class="toolbar-actions">
+        <label class="toggle"><input id="pendingOnly" type="checkbox" checked> Pending review only</label>
+        <label class="toggle"><input id="includeDemo" type="checkbox"> Show demonstration data</label>
+        <button type="button" id="applyFilters">Apply filters</button>
+        <button type="button" id="resetFilters" class="ghost">Default view</button>
+        <button type="button" id="quickReviewBtn">Quick review</button>
+        <button type="button" id="exportBtn" class="ghost">Export approved</button>
+      </div>
+    </section>
+
+    <section class="workspace" id="supplierWorkspace">
+      <div class="table-pane">
+        <div class="table-meta">
+          <p id="resultMeta">Loading queue…</p>
+          <div class="pager">
+            <button type="button" id="prevPage" class="ghost">Previous</button>
+            <span id="pageLabel">Page 1</span>
+            <button type="button" id="nextPage" class="ghost">Next</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Supplier</th>
+                <th>Location</th>
+                <th>Product Category</th>
+                <th>Data Quality</th>
+                <th>Verification Status</th>
+                <th class="optional">Research Priority</th>
+                <th class="optional">Duplicate Status</th>
+                <th class="optional">Last Updated</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="queueRows"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <aside class="detail-pane" id="detailPane" aria-live="polite">
+        <div class="detail-empty" id="detailEmpty">Select a supplier to inspect structured metadata, source evidence, and review history.</div>
+        <div id="detailContent" class="hidden"></div>
+      </aside>
+    </section>
+
+    <section id="productWorkspace" class="hidden">
+      <p class="notice">Product verification is local staging only. Automated matching may suggest candidates. AI does not certify compatibility. Unknown shipping is not treated as free.</p>
+      <section class="cards" id="productSummaryCards" aria-label="Product review summary"></section>
+      <section class="toolbar">
+        <div class="filters product-filters">
+          <label>Search <input id="productFilterName" type="search" placeholder="Manufacturer or part number"></label>
+          <label>Verification status
+            <select id="productFilterStatus">
+              <option value="all">All statuses</option>
+              <option value="UNVERIFIED">UNVERIFIED</option>
+              <option value="REVIEW_REQUIRED">REVIEW_REQUIRED</option>
+              <option value="VERIFIED">VERIFIED</option>
+              <option value="REJECTED">REJECTED</option>
+            </select>
+          </label>
+        </div>
+        <div class="toolbar-actions">
+          <label class="toggle"><input id="productPendingOnly" type="checkbox" checked> Pending review only</label>
+          <label class="toggle"><input id="productIncludeDemo" type="checkbox"> Show demonstration products</label>
+          <button type="button" id="applyProductFilters">Apply filters</button>
+        </div>
+      </section>
+      <section class="workspace">
+        <div class="table-pane">
+          <div class="table-meta">
+            <p id="productResultMeta">Loading product queue…</p>
+            <div class="pager">
+              <button type="button" id="productPrevPage" class="ghost">Previous</button>
+              <span id="productPageLabel">Page 1</span>
+              <button type="button" id="productNextPage" class="ghost">Next</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Manufacturer</th>
+                  <th>Part Number</th>
+                  <th>Category</th>
+                  <th>Listings</th>
+                  <th>Verification Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="productRows"></tbody>
+            </table>
+          </div>
+        </div>
+        <aside class="detail-pane" id="productDetailPane" aria-live="polite">
+          <div class="detail-empty" id="productDetailEmpty">Select a product to review manufacturer identity, specifications, source documents, matches, and offer history.</div>
+          <div id="productDetailContent" class="hidden"></div>
+        </aside>
+      </section>
+    </section>
+  </div>
+
+  <div id="confirmModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-card">
+      <h2 id="confirmTitle">Confirm review action</h2>
+      <p id="confirmText"></p>
+      <div class="modal-actions">
+        <button type="button" id="confirmCancel" class="ghost">Cancel</button>
+        <button type="button" id="confirmAccept">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/dashboard.js"></script>
+  <script src="/product-queue.js"></script>
+</body>
+</html>

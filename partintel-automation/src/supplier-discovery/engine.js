@@ -969,47 +969,95 @@ function persistRun(options, payload) {
   };
 }
 
+function isPresentReviewValue(value) {
+  if (value === null || value === undefined) return false;
+  if (typeof value === 'string' && value.trim() === '') return false;
+  if (Array.isArray(value) && value.length === 0) return false;
+  return true;
+}
+
+function approvedPresentFields(candidate, fieldsApproved) {
+  const requested = Array.isArray(fieldsApproved) ? fieldsApproved : [];
+  return requested.filter(function (fieldName) {
+    return isPresentReviewValue(candidate[fieldName]);
+  });
+}
+
 function applyHumanReview(storeDir, request) {
+  if (Array.isArray(request)) {
+    throw new Error('Bulk review submissions are not allowed.');
+  }
   const candidateId = asTrimmedString(request && request.candidateId);
-  const status = asTrimmedString(request && request.status);
   const reviewer = asTrimmedString(request && request.reviewer);
   const authorized = request && request.authorizedHumanReviewer === true;
+  const reviewAction = asTrimmedString(request && request.reviewAction);
+  const reviewNotes = asTrimmedString(request && request.reviewNotes);
+  const submissionId = asTrimmedString(request && request.submissionId);
   if (!candidateId) throw new Error('candidateId is required.');
-  if (VERIFICATION_STATUSES.indexOf(status) === -1) {
-    throw new Error('Invalid verification status.');
-  }
-  if ((status === 'VERIFIED' || status === 'REJECTED') && (!authorized || !reviewer)) {
-    throw new Error('Only an authorized human reviewer may set VERIFIED or REJECTED.');
-  }
-  if (reviewer && reviewQueue.isImpersonatingReviewer(reviewer) && (status === 'VERIFIED' || status === 'REJECTED')) {
-    throw new Error('Automated agents may not impersonate human reviewers.');
+  if (!/^cand_[A-Za-z0-9_]+$/.test(candidateId)) {
+    throw new Error('Invalid candidate ID.');
   }
   const store = loadStore(storeDir);
   const candidate = store.candidates.find(function (item) { return item.candidateId === candidateId; });
   if (!candidate) throw new Error('Candidate not found.');
-  if (candidate.isDemo && status === 'VERIFIED') {
+  if (submissionId && store.reviews.some(function (item) { return item.submissionId === submissionId; })) {
+    throw new Error('Duplicate submission rejected.');
+  }
+
+  const notesOnly = reviewAction === 'SAVE_NOTES';
+  let status = notesOnly ? candidate.verificationStatus : asTrimmedString(request && request.status);
+  if (!notesOnly && VERIFICATION_STATUSES.indexOf(status) === -1) {
+    throw new Error('Invalid verification status.');
+  }
+  if (notesOnly && !reviewNotes) {
+    throw new Error('Review notes are required to save notes.');
+  }
+  if (!notesOnly && (status === 'VERIFIED' || status === 'REJECTED') && (!authorized || !reviewer)) {
+    throw new Error('Only an authorized human reviewer may set VERIFIED or REJECTED.');
+  }
+  if (!notesOnly && reviewer && reviewQueue.isImpersonatingReviewer(reviewer) && (status === 'VERIFIED' || status === 'REJECTED')) {
+    throw new Error('Automated agents may not impersonate human reviewers.');
+  }
+  if (!notesOnly && candidate.isDemo && status === 'VERIFIED') {
     throw new Error('Synthetic demonstration records cannot be marked VERIFIED as commercial suppliers.');
   }
-  if (candidate.dataOrigin === 'TEST_FIXTURE_NOT_REAL_RESEARCH' && status === 'VERIFIED') {
+  if (!notesOnly && candidate.dataOrigin === 'TEST_FIXTURE_NOT_REAL_RESEARCH' && status === 'VERIFIED') {
     throw new Error('Test fixture records cannot be marked VERIFIED as commercial suppliers.');
   }
-  if (asTrimmedString(request.reviewAction) === 'REQUEST_ADDITIONAL_RESEARCH') {
+  if (!notesOnly && (status === 'VERIFIED' || status === 'REJECTED') && request.confirmAction !== true) {
+    throw new Error('Explicit confirmation is required before approval or rejection.');
+  }
+  if (!notesOnly && status === 'VERIFIED' && request.sourceEvidenceReviewed !== true) {
+    throw new Error('Source evidence must be acknowledged before approval.');
+  }
+  if (!notesOnly && status === 'REJECTED' && !reviewNotes) {
+    throw new Error('Review notes are required for rejection.');
+  }
+  if (reviewAction === 'REQUEST_ADDITIONAL_RESEARCH') {
+    status = 'REVIEW_REQUIRED';
     candidate.verificationStatus = 'REVIEW_REQUIRED';
   }
-  candidate.verificationStatus = status;
-  candidate.lastVerificationTimestamp = nowIso();
-  candidate.internalResearchNotes = (candidate.internalResearchNotes || '') +
-    ' Human review by ' + (reviewer || 'unknown') + ' set status ' + status + '.';
+  if (!notesOnly) {
+    candidate.verificationStatus = status;
+    candidate.lastVerificationTimestamp = nowIso();
+    candidate.internalResearchNotes = (candidate.internalResearchNotes || '') +
+      ' Human review by ' + (reviewer || 'unknown') + ' set status ' + status + '.';
+  } else {
+    candidate.internalResearchNotes = (candidate.internalResearchNotes || '') +
+      ' Human review by ' + (reviewer || 'unknown') + ' saved notes.';
+  }
+  const reviewedAt = nowIso();
   store.reviews.push({
     candidateId: candidateId,
-    status: status,
+    status: candidate.verificationStatus,
     reviewer: reviewer,
-    reviewedAt: candidate.lastVerificationTimestamp,
+    reviewedAt: reviewedAt,
     authorizedHumanReviewer: authorized,
-    reviewNotes: asTrimmedString(request.reviewNotes),
-    fieldsApproved: Array.isArray(request.fieldsApproved) ? request.fieldsApproved : [],
-    sourceEvidenceReviewed: request.sourceEvidenceReviewed === true,
-    reviewAction: asTrimmedString(request.reviewAction) || status,
+    reviewNotes: reviewNotes,
+    fieldsApproved: approvedPresentFields(candidate, request && request.fieldsApproved),
+    sourceEvidenceReviewed: request && request.sourceEvidenceReviewed === true,
+    reviewAction: reviewAction || status,
+    submissionId: submissionId || null,
   });
   saveStore(storeDir, store);
   return candidate;

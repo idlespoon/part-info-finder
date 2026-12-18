@@ -591,3 +591,17 @@ console.log(passed + ' passed, ' + failed + ' failed');
 if (failed) {
   process.exit(1);
 }
+
+const dashboardTests = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'run-dashboard-tests.js')], {
+  stdio: 'inherit',
+});
+if (dashboardTests.status) {
+  process.exit(dashboardTests.status);
+}
+
+const catalogTests = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'run-catalog-tests.js')], {
+  stdio: 'inherit',
+});
+if (catalogTests.status) {
+  process.exit(catalogTests.status);
+}

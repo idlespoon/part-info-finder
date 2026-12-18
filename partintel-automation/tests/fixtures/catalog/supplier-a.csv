@@ -1,0 +1,4 @@
+manufacturer,manufacturerPartNumber,supplierSku,description,category,bore,outerDiameter,width,unitPrice,currency,quantityAvailable,stockStatus,leadTime,shippingEstimate,pickupAvailable
+SKF,6205-2RS,A-6205,Deep groove ball bearing,bearings,25,52,15,12.50,USD,8,IN_STOCK,2,,yes
+SKF Group,6206-2RS,A-6206,Deep groove ball bearing,bearings,30,62,16,14.00,USD,3,IN_STOCK,3,4.25,yes
+Baldor,EM3710T,A-MTR-1,Electric motor 5 hp,motors,,,,,410.00,USD,1,IN_STOCK,5,18.00,no

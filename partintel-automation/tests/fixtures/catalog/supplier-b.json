@@ -1,0 +1,43 @@
+{
+  "products": [
+    {
+      "manufacturer": "SKF",
+      "manufacturerPartNumber": "6205 2RS",
+      "supplierSku": "B-6205",
+      "description": "Deep groove ball bearing",
+      "category": "industrial_bearings",
+      "bore": "25",
+      "outerDiameter": "52",
+      "width": "15",
+      "unitPrice": "11.95",
+      "currency": "USD",
+      "quantityAvailable": "4",
+      "stockStatus": "IN_STOCK"
+    },
+    {
+      "manufacturer": "Timken",
+      "manufacturerPartNumber": "6205-2RS",
+      "supplierSku": "B-TIM-6205",
+      "description": "Ball bearing",
+      "category": "bearings",
+      "bore": "25",
+      "outerDiameter": "52",
+      "width": "15"
+    },
+    {
+      "manufacturer": "SKF",
+      "manufacturerPartNumber": "6206-2RS",
+      "supplierSku": "B-6206",
+      "description": "Deep groove ball bearing",
+      "category": "bearings",
+      "bore": "30",
+      "outerDiameter": "62",
+      "width": "18",
+      "unitPrice": "13.40",
+      "currency": "USD"
+    },
+    {
+      "description": "Unidentified replacement component"
+    }
+  ]
+}

@@ -6,7 +6,8 @@
  *
  * Usage:
  *   node scripts/review-candidate.js --id cand_xxx --status REVIEW_REQUIRED --reviewer "Founder"
- *   node scripts/review-candidate.js --id cand_xxx --status VERIFIED --reviewer "Founder" --authorized
+ *   node scripts/review-candidate.js --id cand_xxx --status VERIFIED --reviewer "Founder" --authorized --evidence --confirm
+ *   node scripts/review-candidate.js --id cand_xxx --status REJECTED --reviewer "Founder" --authorized --notes "Insufficient evidence" --confirm
  */
 
 const path = require('path');
@@ -30,6 +31,8 @@ try {
     fieldsApproved: (arg('--fields') || '').split(',').map(function (item) { return item.trim(); }).filter(Boolean),
     sourceEvidenceReviewed: process.argv.indexOf('--evidence') !== -1,
     reviewAction: arg('--action'),
+    confirmAction: process.argv.indexOf('--confirm') !== -1,
+    submissionId: arg('--submission'),
   });
   process.stdout.write(JSON.stringify({
     candidateId: candidate.candidateId,

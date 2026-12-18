@@ -1,4 +1,4 @@
-# PartIntel Automation (n8n) — Build 0.1.2
+# PartIntel Automation (n8n) — Build 0.1.3
 
 Local Docker Compose pack for PartIntel’s autonomous ops plane (n8n Community Edition).
 
@@ -8,7 +8,7 @@ Local Docker Compose pack for PartIntel’s autonomous ops plane (n8n Community 
 
 Build 0.1.0 established the local n8n runtime.  
 Build 0.1.1 added the **Supplier Discovery Agent**.  
-Build 0.1.2 adds live-source adapters, provenance, geographic validation, data-quality scoring, and a local human review queue. The n8n workflow default remains demonstration mode. Stage B used a founder-approved Geofabrik OSM extract at `$0.00`. Google Places, public Overpass, schedules, and production writes remain disabled.
+Build 0.1.2 adds live-source adapters, provenance, geographic validation, data-quality scoring, and a local human review queue. Build 0.1.3 adds Supplier Review Dashboard 2.0 and Catalog Intelligence for authorized CSV, XLSX, JSON, and text-PDF catalogs. The n8n workflow default remains demonstration mode. Google Places, public Overpass, schedules, paid AI, and production writes remain disabled.
 
 Local n8n UI: http://127.0.0.1:5679
 
@@ -42,6 +42,11 @@ Open http://127.0.0.1:5679 → sign in → keep **PartIntel - Automation Health 
 | [SUPPLIER_DATA_LICENSING.md](./docs/SUPPLIER_DATA_LICENSING.md) | Licensing and retention rules |
 | [SUPPLIER_REVIEW_QUEUE.md](./docs/SUPPLIER_REVIEW_QUEUE.md) | Local human review queue |
 | [BUILD_0.1.2_REPORT.md](./docs/BUILD_0.1.2_REPORT.md) | Build 0.1.2 completion report |
+| [CATALOG_INTELLIGENCE_AGENT.md](./docs/CATALOG_INTELLIGENCE_AGENT.md) | Catalog ingestion and staging |
+| [PRODUCT_DATA_SCHEMA.md](./docs/PRODUCT_DATA_SCHEMA.md) | Canonical products, listings, offers |
+| [PRODUCT_MATCHING_ENGINE.md](./docs/PRODUCT_MATCHING_ENGINE.md) | Match classifications |
+| [PRODUCT_DATA_LICENSING.md](./docs/PRODUCT_DATA_LICENSING.md) | Catalog rights and export gates |
+| [BUILD_0.1.3_REPORT.md](./docs/BUILD_0.1.3_REPORT.md) | Build 0.1.3 completion report |
 
 ## Image pin
 

@@ -1,4 +1,4 @@
-# Agent Security — Build 0.1.2
+# Agent Security — Build 0.1.3
 
 This document extends [SECURITY.md](./SECURITY.md) for the Supplier Discovery Agent.
 
@@ -37,7 +37,9 @@ Not allowed:
 
 If no authorized provider is configured, the agent stays in demonstration mode.
 
-Build 0.1.2 live adapters exist, but external requests stay disabled until founder approval and licensing review. Automated agents cannot impersonate human reviewers. The review queue binds to localhost only.
+Build 0.1.2 live adapters exist, but external requests stay disabled until founder approval and licensing review. Automated agents cannot impersonate human reviewers. The review dashboard binds to localhost only.
+
+Dashboard 2.0 uses a local passphrase, HttpOnly session cookies, and CSRF tokens on state-changing routes. Reviewer identity comes from the session. Catalog Intelligence stores products separately from supplier candidates and blocks `UNKNOWN_RIGHTS` commercial export.
 
 ## AI rules
 
@@ -58,9 +60,11 @@ Paid AI APIs require founder approval before any credential is added.
 Build 0.1.1 sets:
 
 ```text
-NODE_FUNCTION_ALLOW_BUILTIN=crypto,fs,path
+NODE_FUNCTION_ALLOW_BUILTIN=crypto,fs,path,zlib
 N8N_RESTRICT_FILE_ACCESS_TO=/files;/home/node/.n8n-files
 ```
+
+`zlib` is allowlisted so Catalog Intelligence can read XLSX archives and FlateDecode PDF streams. `child_process` remains blocked.
 
 `child_process` is not allowlisted. The existing `./local-files:/files` mount is the staging area.
 

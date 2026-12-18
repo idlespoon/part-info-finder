@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Localhost-only supplier review queue.
+ * Localhost-only Supplier Review Dashboard 2.0.
  * Bind: http://127.0.0.1:5680
  * Does not publish records or contact suppliers.
  */
@@ -10,176 +10,268 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const engine = require('../src/supplier-discovery');
+const dashboard = require('../src/supplier-discovery/review-dashboard');
+const reviewAuth = require('../src/supplier-discovery/review-auth');
+const catalog = require('../src/catalog-intelligence');
 
-const HOST = '127.0.0.1';
-const PORT = Number(process.env.PARTINTEL_REVIEW_PORT || 5680);
-const storeDir = process.env.PARTINTEL_STORE_DIR || path.join(__dirname, '..', 'local-files', 'supplier-discovery');
+const DEFAULT_HOST = '127.0.0.1';
+const DEFAULT_PORT = Number(process.env.PARTINTEL_REVIEW_PORT || 5680);
+const DEFAULT_STORE = process.env.PARTINTEL_STORE_DIR || path.join(__dirname, '..', 'local-files', 'supplier-discovery');
+const DEFAULT_CATALOG_STORE = process.env.PARTINTEL_CATALOG_STORE_DIR || path.join(__dirname, '..', 'local-files', 'catalog-intelligence');
+const UI_DIR = path.join(__dirname, 'review-ui');
+const MAX_BODY_BYTES = 64 * 1024;
 
-function send(res, status, body, type) {
-  const payload = typeof body === 'string' ? body : JSON.stringify(body, null, 2);
-  res.writeHead(status, {
+const STATIC_FILES = {
+  '/': { file: 'index.html', type: 'text/html; charset=utf-8' },
+  '/index.html': { file: 'index.html', type: 'text/html; charset=utf-8' },
+  '/dashboard.css': { file: 'dashboard.css', type: 'text/css; charset=utf-8' },
+  '/dashboard.js': { file: 'dashboard.js', type: 'application/javascript; charset=utf-8' },
+  '/product-queue.js': { file: 'product-queue.js', type: 'application/javascript; charset=utf-8' },
+};
+
+function securityHeaders(type) {
+  return {
     'Content-Type': type || 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-  });
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  };
+}
+
+function send(res, status, body, type, extraHeaders) {
+  const payload = typeof body === 'string' ? body : JSON.stringify(body);
+  const headers = Object.assign(securityHeaders(type), extraHeaders || {});
+  res.writeHead(status, headers);
   res.end(payload);
 }
 
 function readBody(req) {
   return new Promise(function (resolve, reject) {
     const chunks = [];
-    req.on('data', function (chunk) { chunks.push(chunk); });
+    let size = 0;
+    req.on('data', function (chunk) {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        reject(new Error('Request body is too large.'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
     req.on('end', function () {
       const raw = Buffer.concat(chunks).toString('utf8');
       if (!raw) return resolve({});
-      try { resolve(JSON.parse(raw)); } catch (err) { reject(err); }
+      try { resolve(JSON.parse(raw)); } catch (err) { reject(new Error('Invalid JSON body.')); }
     });
     req.on('error', reject);
   });
 }
 
-function pageHtml() {
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>PartIntel Supplier Review Queue</title>
-  <style>
-    body { font-family: Segoe UI, sans-serif; margin: 24px; color: #1b1b1b; background: #f6f4ef; }
-    h1 { margin-bottom: 4px; }
-    .note { color: #555; margin-bottom: 16px; }
-    table { border-collapse: collapse; width: 100%; background: #fff; }
-    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; vertical-align: top; font-size: 13px; }
-    th { background: #ece7dc; }
-    .panel { background: #fff; border: 1px solid #ddd; padding: 16px; margin-top: 16px; }
-    label { display: block; margin: 8px 0 4px; }
-    input, textarea, select { width: 100%; max-width: 520px; padding: 6px; }
-    button { margin-right: 8px; margin-top: 12px; padding: 8px 12px; }
-    .warn { color: #8a3b12; }
-  </style>
-</head>
-<body>
-  <h1>PartIntel Supplier Review Queue</h1>
-  <p class="note">Local staging only. Discovery is not partnership. VERIFIED and REJECTED require an authorized human reviewer. Demonstration and test-fixture records cannot be commercially verified.</p>
-  <div id="counts"></div>
-  <table>
-    <thead>
-      <tr>
-        <th>Candidate</th><th>Origin</th><th>Status</th><th>Match</th><th>Geo</th><th>Quality</th><th>Conflicts</th>
-      </tr>
-    </thead>
-    <tbody id="rows"></tbody>
-  </table>
-  <div class="panel">
-    <h2>Inspect and review</h2>
-    <pre id="detail">Select a candidate.</pre>
-    <label>Candidate ID</label><input id="candidateId">
-    <label>Reviewer identity</label><input id="reviewer" placeholder="Founder">
-    <label>Review notes</label><textarea id="reviewNotes" rows="3"></textarea>
-    <label>Fields approved (comma-separated)</label><input id="fieldsApproved" placeholder="companyName,website">
-    <label><input id="evidence" type="checkbox"> Source evidence reviewed</label>
-    <label><input id="authorized" type="checkbox"> I am an authorized human reviewer</label>
-    <div>
-      <button onclick="submitReview('REVIEW_REQUIRED', 'REQUEST_ADDITIONAL_RESEARCH')">Request additional research</button>
-      <button onclick="submitReview('VERIFIED')">Approve / VERIFIED</button>
-      <button onclick="submitReview('REJECTED')">Reject</button>
-      <button onclick="exportApproved()">Export approved records</button>
-    </div>
-    <p class="warn" id="message"></p>
-  </div>
-  <script>
-    async function loadQueue() {
-      const data = await fetch('/api/queue').then(r => r.json());
-      document.getElementById('counts').textContent =
-        'Demonstration: ' + data.counts.demonstration +
-        ' | Real unverified: ' + data.counts.liveUnverified +
-        ' | Human-verified: ' + data.counts.humanVerified;
-      document.getElementById('rows').innerHTML = data.queue.map(function (item) {
-        return '<tr onclick="inspect(\\'' + item.candidateId + '\\')"><td>' + item.companyName + '<br>' + item.candidateId +
-          '</td><td>' + (item.dataOrigin || '') + '</td><td>' + item.verificationStatus +
-          '</td><td>' + item.duplicateStatus + '</td><td>' + (item.geographicValidationStatus || '') +
-          '</td><td>' + (item.dataQualityScore == null ? '' : item.dataQualityScore) +
-          '</td><td>' + ((item.fieldConflicts || []).length) + '</td></tr>';
-      }).join('');
-    }
-    async function inspect(id) {
-      const data = await fetch('/api/candidate?id=' + encodeURIComponent(id)).then(r => r.json());
-      document.getElementById('candidateId').value = id;
-      document.getElementById('detail').textContent = JSON.stringify(data, null, 2);
-    }
-    async function submitReview(status, reviewAction) {
-      const body = {
-        candidateId: document.getElementById('candidateId').value,
-        status: status,
-        reviewer: document.getElementById('reviewer').value,
-        reviewNotes: document.getElementById('reviewNotes').value,
-        fieldsApproved: document.getElementById('fieldsApproved').value.split(',').map(s => s.trim()).filter(Boolean),
-        sourceEvidenceReviewed: document.getElementById('evidence').checked,
-        authorizedHumanReviewer: document.getElementById('authorized').checked,
-        reviewAction: reviewAction || status
-      };
-      const res = await fetch('/api/review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      const data = await res.json();
-      document.getElementById('message').textContent = data.ok ? ('Saved ' + data.candidate.verificationStatus) : data.error;
-      loadQueue();
-    }
-    async function exportApproved() {
-      const data = await fetch('/api/export-approved', { method: 'POST' }).then(r => r.json());
-      document.getElementById('message').textContent = 'Approved export count: ' + data.count;
-    }
-    loadQueue();
-  </script>
-</body>
-</html>`;
+function queryObject(url) {
+  const query = {};
+  url.searchParams.forEach(function (value, key) { query[key] = value; });
+  return query;
 }
 
-const server = http.createServer(async function (req, res) {
-  try {
-    const url = new URL(req.url, 'http://' + HOST + ':' + PORT);
-    if (req.method === 'GET' && url.pathname === '/') {
-      return send(res, 200, pageHtml(), 'text/html; charset=utf-8');
-    }
-    if (req.method === 'GET' && url.pathname === '/api/queue') {
-      const store = engine.loadStore(storeDir);
-      const partitions = engine.partitionStore(store);
-      return send(res, 200, {
-        counts: {
-          demonstration: partitions.demonstration.length,
-          liveUnverified: partitions.liveUnverified.length,
-          humanVerified: partitions.humanVerified.length,
-        },
-        queue: engine.listQueue(store),
-      });
-    }
-    if (req.method === 'GET' && url.pathname === '/api/candidate') {
-      const store = engine.loadStore(storeDir);
-      const candidate = (store.candidates || []).find(function (item) { return item.candidateId === url.searchParams.get('id'); });
-      if (!candidate) return send(res, 404, { error: 'Candidate not found' });
-      return send(res, 200, candidate);
-    }
-    if (req.method === 'POST' && url.pathname === '/api/review') {
-      const body = await readBody(req);
-      const candidate = engine.applyHumanReview(storeDir, body);
-      return send(res, 200, { ok: true, candidate: candidate });
-    }
-    if (req.method === 'POST' && url.pathname === '/api/export-approved') {
-      const store = engine.loadStore(storeDir);
-      const approved = engine.exportApproved(store);
-      const exportDir = path.join(storeDir, 'exports');
-      if (!fs.existsSync(exportDir)) fs.mkdirSync(exportDir, { recursive: true });
-      fs.writeFileSync(path.join(exportDir, 'approved-suppliers.json'), JSON.stringify({
-        exportedAt: new Date().toISOString(),
-        count: approved.length,
-        candidates: approved,
-      }, null, 2));
-      fs.writeFileSync(path.join(exportDir, 'approved-suppliers.csv'), engine.toCsv(approved));
-      return send(res, 200, { count: approved.length });
-    }
-    send(res, 404, { error: 'Not found' });
-  } catch (err) {
-    send(res, 400, { ok: false, error: err.message });
-  }
-});
+function writeApprovedExport(storeDir, store) {
+  const approved = engine.exportApproved(store);
+  const exportDir = path.join(storeDir, 'exports');
+  if (!fs.existsSync(exportDir)) fs.mkdirSync(exportDir, { recursive: true });
+  fs.writeFileSync(path.join(exportDir, 'approved-suppliers.json'), JSON.stringify({
+    exportedAt: new Date().toISOString(),
+    count: approved.length,
+    notice: 'Only human-verified non-demonstration records are exported. Discovery is not partnership.',
+    candidates: approved,
+  }, null, 2));
+  fs.writeFileSync(path.join(exportDir, 'approved-suppliers.csv'), engine.toCsv(approved));
+  return approved;
+}
 
-server.listen(PORT, HOST, function () {
-  process.stdout.write('PartIntel review queue listening on http://' + HOST + ':' + PORT + '\n');
-});
+function createReviewServer(options) {
+  const opts = options || {};
+  const host = opts.host || DEFAULT_HOST;
+  const storeDir = opts.storeDir || DEFAULT_STORE;
+  const catalogStoreDir = opts.catalogStoreDir || (
+    storeDir && path.basename(storeDir) === 'supplier-discovery'
+      ? path.join(storeDir, '..', 'catalog-intelligence')
+      : path.join(storeDir, 'catalog-intelligence')
+  );
+  const auth = reviewAuth.createAuth({
+    storeDir: storeDir,
+    passphrase: opts.passphrase,
+    reviewerName: opts.reviewerName || 'Founder',
+  });
+  let reviewLock = Promise.resolve();
+
+  function withLock(work) {
+    const run = reviewLock.then(work, work);
+    reviewLock = run.then(function () {}, function () {});
+    return run;
+  }
+
+  const server = http.createServer(async function (req, res) {
+    try {
+      const url = new URL(req.url, 'http://' + host);
+      if (req.method === 'GET' && STATIC_FILES[url.pathname]) {
+        const asset = STATIC_FILES[url.pathname];
+        const filePath = path.join(UI_DIR, asset.file);
+        return send(res, 200, fs.readFileSync(filePath, 'utf8'), asset.type);
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/session') {
+        const session = auth.getSession(req);
+        if (!session) return send(res, 200, { authenticated: false });
+        return send(res, 200, {
+          authenticated: true,
+          reviewer: session.reviewer,
+          csrfToken: session.csrfToken,
+        });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/login') {
+        const body = await readBody(req);
+        const result = auth.login(body.passphrase);
+        return send(res, 200, { ok: true, reviewer: result.reviewer, csrfToken: result.csrfToken }, null, {
+          'Set-Cookie': auth.sessionCookie(result.token),
+        });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/logout') {
+        const session = auth.getSession(req);
+        if (session) auth.requireCsrf(req, session);
+        auth.logout(req);
+        return send(res, 200, { ok: true }, null, { 'Set-Cookie': auth.clearCookie() });
+      }
+
+      const session = auth.requireSession(req);
+
+      if (req.method === 'GET' && url.pathname === '/api/dashboard') {
+        const store = engine.loadStore(storeDir);
+        return send(res, 200, dashboard.queryDashboard(store, queryObject(url)));
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/queue') {
+        const store = engine.loadStore(storeDir);
+        const partitions = engine.partitionStore(store);
+        return send(res, 200, {
+          counts: dashboard.summarizeCounts(store),
+          partitions: {
+            demonstration: partitions.demonstration.length,
+            liveUnverified: partitions.liveUnverified.length,
+            humanVerified: partitions.humanVerified.length,
+          },
+          queue: engine.listQueue(store).map(dashboard.tableRow),
+        });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/candidate') {
+        const store = engine.loadStore(storeDir);
+        const presented = dashboard.presentCandidate(store, url.searchParams.get('id'));
+        if (!presented) return send(res, 404, { error: 'Candidate not found' });
+        return send(res, 200, presented);
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/next-pending') {
+        const store = engine.loadStore(storeDir);
+        return send(res, 200, dashboard.nextPendingId(store, url.searchParams.get('id'), queryObject(url)));
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/review') {
+        auth.requireCsrf(req, session);
+        const body = await readBody(req);
+        if (Array.isArray(body) || (body && body.candidateIds)) {
+          return send(res, 400, { ok: false, error: 'Bulk review submissions are not allowed.' });
+        }
+        auth.rememberSubmission(session, body.submissionId);
+        const candidate = await withLock(function () {
+          return engine.applyHumanReview(storeDir, {
+            candidateId: body.candidateId,
+            status: body.status,
+            reviewAction: body.reviewAction,
+            reviewNotes: body.reviewNotes,
+            fieldsApproved: body.fieldsApproved,
+            sourceEvidenceReviewed: body.sourceEvidenceReviewed === true,
+            confirmAction: body.confirmAction === true,
+            submissionId: body.submissionId,
+            reviewer: session.reviewer,
+            authorizedHumanReviewer: session.authorizedHumanReviewer === true,
+          });
+        });
+        return send(res, 200, { ok: true, candidate: dashboard.tableRow(candidate) });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/products') {
+        const catalogStore = catalog.loadStore(catalogStoreDir);
+        return send(res, 200, catalog.productDashboard.queryProducts(catalogStore, queryObject(url)));
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/product') {
+        const catalogStore = catalog.loadStore(catalogStoreDir);
+        const presented = catalog.productDashboard.presentProduct(catalogStore, url.searchParams.get('id'));
+        if (!presented) return send(res, 404, { error: 'Product not found' });
+        return send(res, 200, presented);
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/product-review') {
+        auth.requireCsrf(req, session);
+        const body = await readBody(req);
+        if (Array.isArray(body) || (body && body.productIds)) {
+          return send(res, 400, { ok: false, error: 'Bulk review submissions are not allowed.' });
+        }
+        if (body.canonicalProductId && !/^prd_[A-Za-z0-9]+$/.test(body.canonicalProductId)) {
+          return send(res, 400, { ok: false, error: 'Invalid product ID.' });
+        }
+        auth.rememberSubmission(session, body.submissionId);
+        const product = await withLock(function () {
+          return catalog.applyHumanReview(catalogStoreDir, {
+            canonicalProductId: body.canonicalProductId,
+            listingId: body.listingId,
+            status: body.status,
+            reviewAction: body.reviewAction,
+            reviewNotes: body.reviewNotes,
+            sourceEvidenceReviewed: body.sourceEvidenceReviewed === true,
+            confirmAction: body.confirmAction === true,
+            submissionId: body.submissionId,
+            reviewer: session.reviewer,
+            authorizedHumanReviewer: session.authorizedHumanReviewer === true,
+            reviewItems: body.reviewItems,
+          });
+        });
+        return send(res, 200, { ok: true, product: catalog.productDashboard.tableRow(product, catalog.loadStore(catalogStoreDir)) });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/export-approved') {
+        auth.requireCsrf(req, session);
+        const body = await readBody(req);
+        auth.rememberSubmission(session, body.submissionId);
+        const store = engine.loadStore(storeDir);
+        const approved = writeApprovedExport(storeDir, store);
+        return send(res, 200, { ok: true, count: approved.length });
+      }
+
+      send(res, 404, { error: 'Not found' });
+    } catch (err) {
+      const status = err.statusCode || 400;
+      send(res, status, { ok: false, error: err.message });
+    }
+  });
+
+  server.reviewHost = host;
+  return server;
+}
+
+if (require.main === module) {
+  const storeDir = DEFAULT_STORE;
+  reviewAuth.ensurePassphrase(storeDir);
+  const server = createReviewServer({ storeDir: storeDir });
+  server.listen(DEFAULT_PORT, DEFAULT_HOST, function () {
+    process.stdout.write('PartIntel review dashboard listening on http://' + DEFAULT_HOST + ':' + DEFAULT_PORT + '\n');
+    process.stdout.write('Local review passphrase file: ' + path.join(storeDir, 'review-access.txt') + '\n');
+  });
+}
+
+module.exports = {
+  createReviewServer: createReviewServer,
+};

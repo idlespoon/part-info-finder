@@ -1,4 +1,4 @@
-# Supplier Discovery Agent — Build 0.1.2
+# Supplier Discovery Agent — Build 0.1.3
 
 Workflow name: **PartIntel - Supplier Discovery Agent**  
 Workflow ID: `fwKxd2njXinLrfQJ`
@@ -89,7 +89,8 @@ The prepared catalog is `local-files/osm-extract/cleveland-supplier-candidates.j
 | Item | Value |
 |------|--------|
 | n8n UI | http://127.0.0.1:5679 |
-| Review queue | http://127.0.0.1:5680 |
+| Review dashboard | http://127.0.0.1:5680 |
+| Catalog staging | `local-files/catalog-intelligence/store.json` |
 | Workflow JSON | `workflows/partintel-supplier-discovery-agent.json` |
 | Staging store | `local-files/supplier-discovery/store.json` |
 | Latest JSON export | `local-files/supplier-discovery/latest.json` |
@@ -118,3 +119,5 @@ Then update the existing n8n workflow. Do not overwrite **PartIntel - Automation
 - [AGENT_COST_CONTROLS.md](./AGENT_COST_CONTROLS.md)
 - [AGENT_TESTING.md](./AGENT_TESTING.md)
 - [BUILD_0.1.2_REPORT.md](./BUILD_0.1.2_REPORT.md)
+- [CATALOG_INTELLIGENCE_AGENT.md](./CATALOG_INTELLIGENCE_AGENT.md)
+- [BUILD_0.1.3_REPORT.md](./BUILD_0.1.3_REPORT.md)
