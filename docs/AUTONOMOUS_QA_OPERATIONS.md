@@ -1,4 +1,4 @@
-# Autonomous QA operations — Build 0.2.5
+# Autonomous QA operations — Build 0.2.6
 
 The QA orchestrator monitors GitHub Actions, groups failures, tracks issue lifecycle, and writes a founder report. It does not modify application code, merge, or deploy.
 
@@ -65,3 +65,5 @@ Missing n8n history is left `null`. The report does not invent execution counts.
 - No paid AI
 - No public n8n webhook
 - No Supplier workflow changes
+- No Vercel production-setting changes
+- No rewrite of another agent's conflicting branch

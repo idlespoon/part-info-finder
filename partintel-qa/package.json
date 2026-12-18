@@ -1,6 +1,6 @@
 {
   "name": "partintel-qa",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "private": true,
   "description": "PartIntel autonomous development orchestrator. Monitors CI, groups failures by root cause, queues founder approvals, and writes daily summaries without modifying production code.",
   "type": "commonjs",

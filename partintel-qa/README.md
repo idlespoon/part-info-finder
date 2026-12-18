@@ -1,4 +1,4 @@
-# PartIntel QA Foundation — Build 0.2.5
+# PartIntel QA Foundation — Build 0.2.6
 
 Local TypeScript package for CI validation, secret scanning, deterministic failure classification, root-cause grouping, GitHub Actions monitoring, founder approval queues, and daily development summaries.
 
@@ -23,7 +23,7 @@ npm run qa:daily-summary
 npm run qa:ops-report
 ```
 
-See `docs/AUTONOMOUS_QA_OPERATIONS.md` and `docs/GITHUB_INTEGRATION.md`.
+See `docs/AUTONOMOUS_QA_OPERATIONS.md`, `docs/GITHUB_INTEGRATION.md`, and `docs/RELEASE_GOVERNANCE.md`.
 
 
 Analyze a CI report:

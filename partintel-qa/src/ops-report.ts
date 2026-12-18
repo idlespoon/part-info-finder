@@ -5,6 +5,7 @@ import { createCostLedger, type CostLedger } from './costs';
 import { liveAuditSeverityForTitle, type AuditReport } from './audit-severity';
 import { classifyDependencyPullRequests, type DependencyPullRequest } from './dependency-policy';
 import { buildFounderOperationsReport, type FounderOperationsReport } from './founder-ops';
+import { RECOMMENDED_GITHUB_SCOPES } from './github-api';
 import { evaluateOpenPullRequests, listOpenPullRequests, readIntegrationStatus } from './github-prs';
 import { updateIssueLifecycle, type TrackedIssue } from './issue-lifecycle';
 import type { MonitorReport } from './monitor';
@@ -55,7 +56,7 @@ export function runFounderOpsReport(options: {
       maxEstimatedCostUsd: 0,
     },
     limitState: { apiCalls: 0, retries: 0, logsFetched: 0 },
-    credentials: { storedInRepo: false, recommendedScopes: ['actions:read', 'contents:read', 'metadata:read'] },
+    credentials: { storedInRepo: false, recommendedScopes: [...RECOMMENDED_GITHUB_SCOPES] },
   });
   const rootCauses = readJsonIfPresent<RootCauseReport>(path.join(options.reportsDir, 'root-cause-report.json'), {
     generatedAt: new Date().toISOString(),

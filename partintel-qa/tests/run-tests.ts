@@ -651,7 +651,7 @@ test('founder operations report includes required dashboard sections and no secr
     fixtureDependencyPulls: JSON.parse(fs.readFileSync(fixturePath('sample-dependabot-prs.json'), 'utf8')) as DependencyPullRequest[],
     n8nStatus: { workflowStatus: 'inactive-manual-only', lastSuccessfulExecution: '2026-12-18T18:02:43.954Z', failedExecutions: 1 },
   });
-  assert.equal(report.milestone, '0.2.5');
+  assert.equal(report.milestone, '0.2.6');
   assert.equal(report.aiUsed, false);
   assert.equal(report.autoDeploy, false);
   assert.ok(report.systemHealth.rootCauseCount >= 1);
@@ -677,7 +677,9 @@ test('n8n integration stays local, inactive, and free of deploy credentials', ()
 test('credential descriptions stay read-only and out of reports', () => {
   const described = describeGithubCredentials();
   assert.equal(described.storedInRepo, false);
-  assert.deepEqual(described.recommendedScopes, ['actions:read', 'contents:read', 'metadata:read']);
+  assert.deepEqual(described.recommendedScopes, ['actions:read', 'contents:read', 'metadata:read', 'pull-requests:read', 'statuses:read']);
+  assert.equal(described.recommendedScopes.includes('admin:org'), false);
+  assert.equal(described.recommendedScopes.some((scope) => /write|admin|merge/i.test(scope)), false);
 });
 
 test('QA reports can be written without touching application source', () => {

@@ -3,6 +3,7 @@ export { classifyFailure } from './classify';
 export { diagnoseFailures } from './diagnose';
 export { fingerprintFailure } from './fingerprint';
 export { collectFailedGithubRuns, failuresFromGithubRun } from './github-ci';
+export { describeGithubCredentials, RECOMMENDED_GITHUB_SCOPES } from './github-api';
 export { runOrchestrator } from './orchestrate';
 export { monitorFromRunList, monitorGithubActions } from './monitor';
 export { createApprovalQueue, enqueueDefectReviews, enqueueRootCauseReviews, supersedeRegroupedReviews, decideApproval } from './approval-queue';

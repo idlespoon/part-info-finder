@@ -16,7 +16,7 @@ export interface FounderDecision {
 
 export interface FounderOperationsReport {
   generatedAt: string;
-  milestone: '0.2.5';
+  milestone: '0.2.6';
   aiUsed: false;
   productionCodeModified: false;
   autoMerge: false;
@@ -79,7 +79,7 @@ export function buildFounderOperationsReport(input: {
   const pr14State = input.integration?.pullRequest14State || (pr14Open ? 'OPEN' : null);
   return {
     generatedAt: new Date().toISOString(),
-    milestone: '0.2.5',
+    milestone: '0.2.6',
     aiUsed: false,
     productionCodeModified: false,
     autoMerge: false,

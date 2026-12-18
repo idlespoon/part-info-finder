@@ -2,6 +2,8 @@
 
 The QA agent is a local, deterministic classifier, diagnostician, and development orchestrator. It reads test and CI failures, drafts issues, queues founder approvals, and writes daily summaries. It does not modify production code.
 
+Build 0.2.6 keeps that boundary. Release stages and the confirmed Vercel production auto-deploy risk are documented in [RELEASE_GOVERNANCE.md](./RELEASE_GOVERNANCE.md).
+
 Paid model APIs are not required and are not activated.
 
 ## Capabilities

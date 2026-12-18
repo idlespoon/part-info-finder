@@ -4,6 +4,7 @@ import {
   DEFAULT_REPO,
   githubApiGet,
   listWorkflowRunsPath,
+  RECOMMENDED_GITHUB_SCOPES,
   workflowJobsPath,
   type GithubTransport,
 } from './github-api';
@@ -121,7 +122,7 @@ export function monitorFromRunList(
     limitState: createLimitState(),
     credentials: {
       storedInRepo: false,
-      recommendedScopes: ['actions:read', 'contents:read', 'metadata:read'],
+      recommendedScopes: [...RECOMMENDED_GITHUB_SCOPES],
     },
   };
 }

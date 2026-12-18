@@ -1,4 +1,4 @@
-# Orchestrator security — Build 0.2.5
+# Orchestrator security — Build 0.2.6
 
 The development orchestrator monitors GitHub Actions, classifies failures, and drafts founder reports. It does not modify code, open pull requests, merge, or deploy.
 
@@ -7,7 +7,7 @@ The development orchestrator monitors GitHub Actions, classifies failures, and d
 | Rule | Implementation |
 |------|----------------|
 | No credentials in Git | Tokens stay in the local `gh` keyring or process environment |
-| Least privilege | Recommended scopes: `actions:read`, `contents:read`, `metadata:read` |
+| Least privilege | Recommended permissions: `actions:read`, `contents:read`, `metadata:read`, `pull-requests:read`, `statuses:read` |
 | No production secrets | Neon, Clerk, Vercel, and AI keys are not used |
 | Redaction | Failure logs and API errors pass through secret redaction |
 | Local reports only | Monitor, queue, cost, and summary files are gitignored |

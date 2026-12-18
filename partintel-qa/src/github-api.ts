@@ -14,6 +14,14 @@ export type GithubTransport = (path: string) => GithubApiResult;
 
 const DEFAULT_REPO = 'idlespoon/part-info-finder';
 
+export const RECOMMENDED_GITHUB_SCOPES = [
+  'actions:read',
+  'contents:read',
+  'metadata:read',
+  'pull-requests:read',
+  'statuses:read',
+];
+
 function credentialSource(): 'env-token' | 'gh-cli' | 'missing' {
   if (process.env.GH_TOKEN || process.env.GITHUB_TOKEN) return 'env-token';
   const gh = spawnSync('gh', ['auth', 'status'], { encoding: 'utf8', shell: false });
@@ -28,7 +36,7 @@ export function describeGithubCredentials(): {
   return {
     source: credentialSource(),
     storedInRepo: false,
-    recommendedScopes: ['actions:read', 'contents:read', 'metadata:read'],
+    recommendedScopes: [...RECOMMENDED_GITHUB_SCOPES],
   };
 }
 
