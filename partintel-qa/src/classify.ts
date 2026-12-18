@@ -16,8 +16,10 @@ const RULES: Rule[] = [
     defectClass: 'SECRET_EXPOSURE',
     severity: 'critical',
     match: (failure) =>
-      failure.check === 'secrets' ||
-      /secret|credential|\.env|private key|token leaked/i.test(failure.message),
+      (failure.check === 'secrets' &&
+        !/^TS\d+$/i.test(failure.name) &&
+        !/error ts\d+|\bTS\d{4}\b|eresolve|cannot find module|failed to compile/i.test(failure.message)) ||
+      /secret-like value|credential file|private key|token leaked|\.env file/i.test(failure.message),
     rootCause: () =>
       'A secret-like value or credential file is present in a location that CI or logs could expose.',
     regressions: () => [
@@ -27,11 +29,24 @@ const RULES: Rule[] = [
     approval: true,
   },
   {
+    defectClass: 'DEPENDENCY',
+    severity: 'high',
+    match: (failure) =>
+      /incompatible react versions|eresolve could not resolve|conflicting peer dependency/i.test(failure.message),
+    rootCause: (failure) =>
+      `A dependency version or peer-dependency mismatch blocked the check: ${redactSecrets(failure.message).slice(0, 180)}`,
+    regressions: () => [
+      'Keep paired packages such as react and react-dom on the same version.',
+      'Review Dependabot pull requests that bump only one package in a required pair.',
+    ],
+    approval: false,
+  },
+  {
     defectClass: 'SECURITY',
     severity: 'high',
     match: (failure) =>
-      failure.check === 'security' ||
-      /vulnerabilit|npm audit|advisory|cve-/i.test(failure.message),
+      (failure.check === 'security' && !/eresolve|cannot find module|lockfile/i.test(failure.message)) ||
+      (/vulnerabilit|advisory|cve-/i.test(failure.message) && !/eresolve/i.test(failure.message)),
     rootCause: (failure) =>
       `Dependency or configuration security check failed: ${redactSecrets(failure.message).slice(0, 180)}`,
     regressions: () => [
@@ -58,7 +73,7 @@ const RULES: Rule[] = [
     defectClass: 'TYPE_ERROR',
     severity: 'high',
     match: (failure) =>
-      failure.check === 'typecheck' || /error ts\d+/i.test(failure.message),
+      failure.check === 'typecheck' || /^TS\d+$/i.test(failure.name) || /error ts\d+|\bTS\d{4}\b/i.test(failure.message),
     rootCause: (failure) =>
       failure.file
         ? `TypeScript rejected ${failure.file}${failure.line ? `:${failure.line}` : ''}.`

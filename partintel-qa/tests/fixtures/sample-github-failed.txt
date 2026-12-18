@@ -1,0 +1,4 @@
+Next.js application	Application build	2026-12-18T16:53:38.3521569Z unhandledRejection [Error: Incompatible React versions: The "react" and "react-dom" packages must have the exact same version. Instead got:
+Next.js application	Application build	2026-12-18T16:53:38.3522274Z   - react:      19.3.1
+Next.js application	Application build	2026-12-18T16:53:38.3525252Z   - react-dom:  19.1.4
+Next.js application	Application build	2026-12-18T16:53:38.3724020Z ##[error]Process completed with exit code 1.

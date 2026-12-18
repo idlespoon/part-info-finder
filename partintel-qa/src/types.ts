@@ -74,11 +74,39 @@ export interface CiCheckResult {
 export interface CiReport {
   generatedAt: string;
   project: 'PartIntel';
-  milestone: '0.2.0';
+  milestone: string;
   gitRemoteVerified: false;
   productionChanges: false;
+  nodeVersion?: string;
+  platform?: string;
   checks: CiCheckResult[];
   failures: FailureEvent[];
+}
+
+export type WorkstreamOwner = 'devops' | 'mvp' | 'supplier' | 'founder';
+
+export interface DevelopmentTask {
+  id: string;
+  title: string;
+  owningWorkstream: WorkstreamOwner;
+  recommendedAction: string;
+  requiresFounderApproval: true;
+  autoFixAllowed: false;
+}
+
+export interface DefectDiagnosisReport {
+  generatedAt: string;
+  milestone: '0.2.2';
+  source: 'ci-report' | 'github-run' | 'log';
+  aiUsed: false;
+  productionCodeModified: false;
+  autoFixAllowed: false;
+  founderApprovalRequired: boolean;
+  defects: ClassifiedDefect[];
+  issues: IssueDraft[];
+  duplicates: Array<{ fingerprint: string; existingTitle: string }>;
+  developmentTasks: DevelopmentTask[];
+  recommendedActions: string[];
 }
 
 export interface AnalysisResult {

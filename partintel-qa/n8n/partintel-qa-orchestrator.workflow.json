@@ -1,5 +1,5 @@
 {
-  "name": "PartIntel - QA Orchestrator (design only)",
+  "name": "PartIntel - Development Orchestrator",
   "active": false,
   "nodes": [
     {
@@ -12,31 +12,44 @@
     },
     {
       "parameters": {
-        "jsCode": "const fs = require('fs');\nconst path = '/files/qa/latest-ci.json';\nif (!fs.existsSync(path)) {\n  return [{ json: { ok: false, error: 'CI report not found', productionChanges: false } }];\n}\nconst report = JSON.parse(fs.readFileSync(path, 'utf8'));\nreturn [{ json: { ok: true, report, productionChanges: false } }];"
+        "jsCode": "const fs = require('fs');\nconst files = {\n  orchestrator: '/files/qa/latest-orchestrator.json',\n  queue: '/files/qa/approval-queue.json',\n  summary: '/files/qa/daily-summary.json'\n};\nfunction readJson(filePath) {\n  if (!fs.existsSync(filePath)) return null;\n  return JSON.parse(fs.readFileSync(filePath, 'utf8'));\n}\nconst orchestrator = readJson(files.orchestrator);\nconst queue = readJson(files.queue);\nconst summary = readJson(files.summary);\nif (!orchestrator || !queue || !summary) {\n  return [{ json: { ok: false, error: 'Run npm run qa:orchestrate before this workflow', productionChanges: false, autoMerge: false, autoDeploy: false } }];\n}\nreturn [{ json: { ok: true, orchestrator, queue, summary, productionChanges: false, autoMerge: false, autoDeploy: false, aiUsed: false } }];"
       },
-      "id": "read-ci-report",
-      "name": "Read Local CI Report",
+      "id": "read-orchestrator-reports",
+      "name": "Read Local Orchestrator Reports",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [480, 300]
+      "position": [500, 300]
     },
     {
       "parameters": {
-        "jsCode": "const payload = $json;\nconst failures = (payload.report && payload.report.failures) || [];\nconst approvals = [];\nif (failures.some(f => /secret|security|deploy|merge/i.test(JSON.stringify(f)))) {\n  approvals.push('Security or release-control failure requires founder review');\n}\nreturn [{\n  json: {\n    failureCount: failures.length,\n    approvalsRequired: approvals,\n    autoMerge: false,\n    autoDeploy: false,\n    productionChanges: false,\n    founderReport: {\n      title: 'PartIntel QA founder report',\n      failureCount: failures.length,\n      nextAction: failures.length ? 'Review drafted issues; do not merge or deploy' : 'No open CI failures'\n    }\n  }\n}];"
+        "jsCode": "const payload = $json;\nif (!payload.ok) return [{ json: payload }];\nconst pending = ((payload.queue && payload.queue.items) || []).filter(item => item.status === 'pending');\nconst failedRuns = (payload.orchestrator && payload.orchestrator.monitor && payload.orchestrator.monitor.failedRuns) || (payload.summary && payload.summary.failedRuns) || 0;\nreturn [{\n  json: {\n    ok: true,\n    failureCount: failedRuns,\n    pendingApprovals: pending.length,\n    estimatedCostUsd: (payload.summary && payload.summary.estimatedCostUsd) || 0,\n    autoMerge: false,\n    autoDeploy: false,\n    productionChanges: false,\n    aiUsed: false,\n    founderReport: {\n      title: 'PartIntel daily founder development summary',\n      date: payload.summary && payload.summary.date,\n      highlights: (payload.summary && payload.summary.highlights) || [],\n      nextAction: pending.length ? 'Review the local approval queue; do not merge or deploy' : 'No pending approvals'\n    }\n  }\n}];"
       },
       "id": "founder-report",
       "name": "Draft Founder Report",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [720, 300]
+      "position": [760, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst out = '/files/qa/latest-founder-report.json';\nfs.writeFileSync(out, JSON.stringify($json, null, 2));\nreturn [{ json: { ...$json, writtenTo: out, productionChanges: false } }];"
+      },
+      "id": "write-founder-report",
+      "name": "Write Local Founder Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1020, 300]
     }
   ],
   "connections": {
     "Manual Trigger": {
-      "main": [[{ "node": "Read Local CI Report", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Read Local Orchestrator Reports", "type": "main", "index": 0 }]]
     },
-    "Read Local CI Report": {
+    "Read Local Orchestrator Reports": {
       "main": [[{ "node": "Draft Founder Report", "type": "main", "index": 0 }]]
+    },
+    "Draft Founder Report": {
+      "main": [[{ "node": "Write Local Founder Report", "type": "main", "index": 0 }]]
     }
   },
   "settings": {
@@ -44,10 +57,11 @@
   },
   "meta": {
     "partintel": {
-      "status": "design-only",
+      "status": "importable",
       "imported": false,
       "publicWebhook": false,
-      "notes": "Do not import until the founder approves. Keep n8n bound to 127.0.0.1. Do not add GitHub merge, Vercel deploy, Neon, or Clerk credentials."
+      "n8nBind": "127.0.0.1:5679",
+      "notes": "Import only after founder approval. Keep n8n bound to 127.0.0.1. This workflow reads local QA reports only. GitHub monitoring runs in partintel-qa with read-only credentials. Do not add GitHub merge, Vercel deploy, Neon, Clerk, Cursor Cloud Agent, or paid AI credentials."
     }
   }
 }

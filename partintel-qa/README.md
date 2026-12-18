@@ -1,6 +1,6 @@
-# PartIntel QA Foundation — Build 0.2.0
+# PartIntel QA Foundation — Build 0.2.3
 
-Local TypeScript package for CI validation, secret scanning, and AI-assisted failure classification.
+Local TypeScript package for CI validation, secret scanning, deterministic failure classification, GitHub Actions monitoring, founder approval queues, and daily development summaries.
 
 This package does **not** modify production code, merge to `main`, or deploy.
 
@@ -15,6 +15,11 @@ npm test
 npm run build
 npm run ci:validate
 npm run security:scan
+npm run qa:diagnose -- --report reports\latest-ci.json
+npm run qa:collect-ci
+npm run qa:orchestrate
+npm run qa:queue
+npm run qa:daily-summary
 ```
 
 Analyze a CI report:

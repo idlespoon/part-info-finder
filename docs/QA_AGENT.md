@@ -1,6 +1,6 @@
-# QA Agent — PartIntel Build 0.2.0
+# QA Agent — PartIntel
 
-The QA agent is a local, deterministic classifier. It reads test and CI failures, drafts issues, and recommends regression tests. It does not modify production code.
+The QA agent is a local, deterministic classifier, diagnostician, and development orchestrator. It reads test and CI failures, drafts issues, queues founder approvals, and writes daily summaries. It does not modify production code.
 
 Paid model APIs are not required and are not activated.
 
@@ -8,11 +8,13 @@ Paid model APIs are not required and are not activated.
 
 | Capability | Implementation |
 |------------|----------------|
-| Read test failures | Parses `FAIL` lines, TypeScript errors, ESLint output, and CI JSON reports |
+| Read test failures | Parses `FAIL` lines, TypeScript errors, ESLint output, CI JSON reports, and GitHub Actions logs |
+| Detect failed GitHub runs | Read-only `qa:collect-ci` using the local `gh` CLI |
 | Classify defects | `UNIT_TEST`, `TYPE_ERROR`, `LINT`, `BUILD`, `DEPENDENCY`, `SECURITY`, `SECRET_EXPOSURE`, `CONFIGURATION`, `ENVIRONMENT`, `UNKNOWN` |
 | Identify likely root causes | Rule-based explanations from the failing check and redacted evidence |
 | Prepare development issues | Markdown drafts with severity, fingerprint, evidence, and guardrails |
 | Detect duplicate issues | SHA-256 fingerprint of check, name, file, and normalized message |
+| Prepare development tasks | Workstream owner plus founder-approval requirement |
 | Recommend regression tests | Per-class recommendations; failing tests stay named regressions |
 
 ## Commands
@@ -20,7 +22,11 @@ Paid model APIs are not required and are not activated.
 ```powershell
 cd partintel-qa
 npm run qa:analyze -- --report reports\latest-ci.json --out reports\latest-qa.json
-npm run qa:analyze -- --log path\to\failure.log --check unit
+npm run qa:diagnose -- --github-run tests\fixtures\sample-github-run.json --log tests\fixtures\sample-github-failed.txt
+npm run qa:collect-ci
+npm run qa:orchestrate
+npm run qa:queue
+npm run qa:daily-summary
 ```
 
 Known open issues can be supplied as JSON:
@@ -31,12 +37,13 @@ Known open issues can be supplied as JSON:
 
 ## Output contract
 
-Every analysis result includes:
+Every analysis or diagnosis result includes:
 
 - `productionCodeModified: false`
-- `autoFixAllowed: false` on every defect
+- `autoFixAllowed: false`
+- `aiUsed: false` on diagnosis reports
 - redacted evidence
-- founder-approval flags for security, secret, and workflow defects
+- founder-approval flags before code modification
 
 ## Guardrails
 
@@ -44,12 +51,13 @@ Every analysis result includes:
 - No autonomous merge
 - No autonomous deploy
 - Secrets in logs are redacted before issue drafts are written
-- Fixture tests cover classification, duplicate detection, and secret redaction
+- Fixture tests cover classification, duplicate detection, secret redaction, and GitHub-run diagnosis
+- Collection does not open GitHub issues
 
 ## What this agent does not do
 
 - Open GitHub issues automatically
 - Push commits
 - Call paid AI providers
-- Change Supplier Discovery source files
+- Change Supplier Discovery or MVP source files
 - Treat a drafted issue as an approved fix

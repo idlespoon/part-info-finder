@@ -1,8 +1,8 @@
 {
   "name": "partintel-qa",
-  "version": "0.2.0",
+  "version": "0.2.3",
   "private": true,
-  "description": "PartIntel autonomous development and QA foundation. Classifies failures and drafts issues without modifying production code.",
+  "description": "PartIntel autonomous development orchestrator. Monitors CI, classifies defects, queues founder approvals, and writes daily summaries without modifying production code.",
   "type": "commonjs",
   "engines": {
     "node": ">=17"
@@ -13,6 +13,12 @@
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node dist/tests/run-tests.js",
     "qa:analyze": "npm run build && node dist/src/cli.js analyze",
+    "qa:diagnose": "npm run build && node dist/src/cli.js diagnose",
+    "qa:collect-ci": "npm run build && node dist/src/cli.js collect-ci",
+    "qa:orchestrate": "npm run build && node dist/src/cli.js orchestrate",
+    "qa:queue": "npm run build && node dist/src/cli.js queue",
+    "qa:approve": "npm run build && node dist/src/cli.js approve",
+    "qa:daily-summary": "npm run build && node dist/src/cli.js daily-summary",
     "ci:validate": "npm run build && node dist/src/cli.js validate-ci",
     "security:scan": "npm run build && node dist/src/cli.js security-scan",
     "ci:local": "npm run build && node dist/src/cli.js local-ci"
