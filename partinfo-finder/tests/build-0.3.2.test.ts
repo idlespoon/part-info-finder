@@ -127,8 +127,8 @@ describe('auth, limits, and preview configuration', () => {
   it('restricts admin and supplier roles', () => {
     process.env.PARTINTEL_ADMIN_USER_IDS = 'admin-1';
     expect(canAccessAdmin(null, 'admin')).toBe(false);
-    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = 'pk_test_example';
-    process.env.CLERK_SECRET_KEY = 'sk_test_example';
+    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = 'placeholder';
+    process.env.CLERK_SECRET_KEY = 'placeholder';
     expect(canAccessAdmin('admin-1', 'buyer')).toBe(true);
     expect(canAccessAdmin('buyer-1', 'buyer')).toBe(false);
     expect(supplierRoleRestricted('supplier')).toBe(true);
