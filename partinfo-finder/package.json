@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "@clerk/nextjs": "^6.36.5",
-    "@neondatabase/serverless": "^0.10.4",
+    "@neondatabase/serverless": "^1.2.2",
     "drizzle-orm": "^0.45.4",
     "next": "15.5.31",
     "react": "19.1.4",
