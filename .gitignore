@@ -27,6 +27,8 @@ partintel-automation/credentials/
 partinfo-finder/.next/
 partinfo-finder/out/
 partinfo-finder/.data/
+partinfo-finder/.vercel/
+.vercel/
 partinfo-finder/coverage/
 partinfo-finder/*.tsbuildinfo
 
@@ -40,3 +42,7 @@ Thumbs.db
 .vscode/
 .idea/
 *.log
+.vercel
+.env*
+!.env.example
+.clerk/

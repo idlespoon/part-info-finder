@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { SignIn } from '@clerk/nextjs';
 import { clerkConfigured } from '@/lib/config';
 
@@ -10,5 +11,9 @@ export default function SignInPage() {
       </p>
     );
   }
-  return <SignIn />;
+  return (
+    <Suspense fallback={<p>Loading sign-in…</p>}>
+      <SignIn />
+    </Suspense>
+  );
 }

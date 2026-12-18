@@ -20,6 +20,21 @@ export function checkIdentifyLimit(ownerKey: string, now = Date.now()): { ok: bo
   return { ok: true, remaining: UPLOAD_LIMITS.identifyLimitPerHour - current.count };
 }
 
+export function checkRfqLimit(ownerKey: string, now = Date.now()): { ok: boolean; remaining: number } {
+  const key = `rfq:${ownerKey}`;
+  const limit = Number(process.env.PARTINTEL_RFQ_LIMIT_PER_HOUR || 10);
+  const current = buckets.get(key);
+  if (!current || current.resetAt <= now) {
+    buckets.set(key, { count: 1, resetAt: now + 60 * 60 * 1000 });
+    return { ok: true, remaining: limit - 1 };
+  }
+  if (current.count >= limit) {
+    return { ok: false, remaining: 0 };
+  }
+  current.count += 1;
+  return { ok: true, remaining: limit - current.count };
+}
+
 export function resetIdentifyLimits(): void {
   buckets.clear();
 }

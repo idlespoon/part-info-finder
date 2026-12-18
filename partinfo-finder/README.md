@@ -1,33 +1,38 @@
-# PartIntel web application — Build 0.3.0
+# PartIntel web application — Build 0.3.4
 
-Local Next.js application for multimodal industrial part identification and sourcing.
+Local Next.js application for multimodal industrial part identification and sourcing. Build 0.3.4 stabilizes authentication, ownership checks, buyer-safe errors, and release readiness on top of Build 0.3.3.
 
-This build is **not approved for public deployment**.
+Public production promotion of this build requires Founder approval. Do not merge `main` from this worktree.
 
 ## Requirements
 
-- Node.js 18.18 or later. This workstation uses a portable Node 20 runtime in `.tools/`.
+- Node.js 24.x for Vercel builds. This workstation keeps a portable Node 24 runtime in `.tools/`.
 - Paid AI stays off unless `PARTINTEL_PAID_AI_AUTHORIZED=true`.
 - Neon and Clerk are optional for local demonstration. Without them, PartIntel uses a labeled demo catalog and private local file storage.
 
 ## Commands
 
 ```powershell
-$env:Path = "D:\Program Files (x86)\Grok\Projects\Big Business\.tools\node-v20.18.1-win-x64;" + $env:Path
+$env:Path = "D:\Program Files (x86)\Grok\Projects\Big Business\partintel-mvp\.tools\node-v24.12.0-win-x64;" + $env:Path
 cd partinfo-finder
 npm install
 npm test
 npm run typecheck
 npm run lint
+npm run build
 npm run dev
 ```
 
-Open http://127.0.0.1:3000
+If port 3000 is free, open http://127.0.0.1:3000. On this workstation, a forwarded preview already uses 3000, so run `npx next dev -p 3001` and open http://127.0.0.1:3001.
 
 On this Windows machine, a short junction `D:\pi-web` points at `partinfo-finder` so npm can extract packages reliably.
 
 ## Safety
 
-- Uploaded files are stored under `.data/` and are not public.
+- Uploaded files stay private. Local demonstration uses `.data/`. A configured Neon preview stores file bytes server-side and still requires the owner cookie or matching Clerk user.
+- When Clerk is configured, RFQ submission requires sign-in, and administration stays restricted.
 - Demonstration interpretation does not invent part numbers or specifications.
-- Do not deploy until the founder reviews this build.
+- Partial part numbers are not treated as exact documented matches.
+- AI hypotheses, catalog matches, technical compatibility, and supplier offers stay separately labeled.
+- Demonstration catalog records follow contract `0.3.1` and are not live supplier data.
+- Buyer-facing failures use plain language. Technical diagnostics stay in server logs.

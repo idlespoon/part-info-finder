@@ -61,6 +61,16 @@ export function interpretDemo(context: InterpreterContext): InterpretationResult
       fact('characteristics', context.input.characteristics.trim(), 'user_provided', 'characteristics_input')
     );
   }
+  if (context.input.dimensions?.trim()) {
+    sources.push({
+      label: 'user_dimensions',
+      text: context.input.dimensions.trim(),
+      kind: 'user_provided',
+    });
+    observedFacts.push(
+      fact('dimensions', context.input.dimensions.trim(), 'user_provided', 'dimensions_input')
+    );
+  }
 
   let imageCount = 0;
   for (const file of context.files) {
@@ -144,7 +154,7 @@ export function interpretDemo(context: InterpreterContext): InterpretationResult
   }
 
   const result: InterpretationResult = {
-    schemaVersion: '0.3.0',
+    schemaVersion: '0.3.1',
     mode: 'demo',
     provider: 'partintel-demo-interpreter',
     observedFacts,

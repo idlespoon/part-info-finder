@@ -73,7 +73,7 @@ export interface ObservedFact {
 }
 
 export interface InterpretationResult {
-  schemaVersion: '0.3.0';
+  schemaVersion: '0.3.0' | '0.3.1';
   mode: 'demo' | 'paid';
   provider: string;
   observedFacts: ObservedFact[];
@@ -113,6 +113,30 @@ export interface ClarificationAnswer {
   photoFileId?: string;
 }
 
+export interface EvidenceLayers {
+  aiInterpretation: {
+    used: boolean;
+    hypotheses: string[];
+    note: string;
+  };
+  documentedProductMatch: {
+    classification: MatchClass;
+    catalogPartId: string;
+    documentedPartNumber: string;
+    manufacturer: string;
+    note: string;
+  };
+  technicalCompatibility: {
+    verified: boolean;
+    basis: 'documented_exact_match' | 'not_verified';
+    note: string;
+  };
+  supplierOfferVerification: {
+    confirmedLiveOffer: false;
+    note: string;
+  };
+}
+
 export interface ProductMatch {
   part: CatalogPart;
   classification: MatchClass;
@@ -120,12 +144,14 @@ export interface ProductMatch {
   reasons: string[];
   compatibilityVerified: false | true;
   visualSimilarityOnly: boolean;
+  evidence: EvidenceLayers;
 }
 
 export interface StoredFile {
   id: string;
   sessionId: string;
   ownerKey: string;
+  clerkUserId?: string | null;
   originalName: string;
   mimeType: string;
   kind: FileKind;
@@ -140,12 +166,14 @@ export interface IdentifyInput {
   partNumber?: string;
   equipment?: string;
   characteristics?: string;
+  dimensions?: string;
   fileIds?: string[];
 }
 
 export interface IdentifySession {
   id: string;
   ownerKey: string;
+  clerkUserId?: string | null;
   createdAt: string;
   updatedAt: string;
   input: IdentifyInput;
@@ -168,9 +196,32 @@ export interface UsageRecord {
   createdAt: string;
 }
 
+export interface SupplierApplicationRecord {
+  id: string;
+  ownerKey: string;
+  clerkUserId: string | null;
+  companyName: string;
+  contactEmail: string;
+  notes: string;
+  status: 'submitted' | 'in_review' | 'approved' | 'rejected';
+  createdAt: string;
+}
+
+export interface AppUserRecord {
+  id: string;
+  clerkUserId: string;
+  email: string | null;
+  displayName: string | null;
+  role: UserRole;
+  companyName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface RfqRecord {
   id: string;
   ownerKey: string;
+  clerkUserId?: string | null;
   status: RfqStatus;
   title: string;
   notes: string;
@@ -187,6 +238,7 @@ export interface RfqRecord {
 export interface ReferralRecord {
   id: string;
   ownerKey: string;
+  clerkUserId?: string | null;
   offeringId: string;
   supplierId: string;
   destination: string | null;

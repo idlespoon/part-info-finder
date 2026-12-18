@@ -42,7 +42,7 @@ Equivalent package commands, from `partintel-qa/`:
 | Collect failed GitHub runs | `npm run qa:collect-ci` |
 | Orchestrate monitor, queue, and daily summary | `npm run qa:orchestrate` |
 
-The Next.js application lives in `partinfo-finder/`. GitHub Actions run install, typecheck, lint, test, build, and `npm audit --audit-level=high` when that package and its `app/` source are present. CI does not supply Neon, Clerk, or AI credentials.
+The Next.js application lives in `partinfo-finder/`. GitHub Actions run install, typecheck, lint, test, build, and `npm audit --audit-level=high` when that package and its `app/` source are present. CI does not supply Neon, Clerk, or AI credentials; the app is expected to run its demo path without production secrets.
 
 ## Workflows
 
@@ -69,4 +69,4 @@ There is no deployment job. Production deploys remain founder-controlled.
 
 ## Remote verification
 
-Ruleset [Protect main](https://github.com/idlespoon/part-info-finder/rules/29922421) requires a pull request and these checks: `QA foundation`, `Automation unit tests`, `Next.js application`, `Dependency security scanning`, `Secret and workflow controls`. Classic branch-protection settings are not used. Auto-merge is disabled. Details: [BUILD_0.2.1_REPORT.md](./BUILD_0.2.1_REPORT.md).
+The founder confirmed this repository stays public. Ruleset [Protect main](https://github.com/idlespoon/part-info-finder/rules/29922421) requires a pull request and these checks: `QA foundation`, `Automation unit tests`, `Next.js application`, `Dependency security scanning`, `Secret and workflow controls`. Classic branch-protection settings are not used. Auto-merge is disabled. Production deploy stays disabled in CI. Merges stay founder-controlled. Details: [BUILD_0.2.1_REPORT.md](./BUILD_0.2.1_REPORT.md).

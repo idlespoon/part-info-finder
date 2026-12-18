@@ -17,7 +17,7 @@ export const observedFactSchema = z.object({
 });
 
 export const interpretationSchema = z.object({
-  schemaVersion: z.literal('0.3.0'),
+  schemaVersion: z.enum(['0.3.0', '0.3.1']),
   mode: z.enum(['demo', 'paid']),
   provider: z.string().min(1),
   observedFacts: z.array(observedFactSchema),

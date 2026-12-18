@@ -1,4 +1,5 @@
 import { IdentifyWorkspace } from '@/components/IdentifyWorkspace';
+import { clerkConfigured } from '@/lib/config';
 
 export default async function IdentifyPage({
   searchParams,
@@ -9,6 +10,8 @@ export default async function IdentifyPage({
   const mode =
     params.mode === 'photo' || params.mode === 'part-number' || params.mode === 'document'
       ? params.mode
-      : 'describe';
-  return <IdentifyWorkspace initialMode={mode} />;
+      : params.mode === 'describe'
+        ? 'describe'
+        : null;
+  return <IdentifyWorkspace initialMode={mode} clerkEnabled={clerkConfigured()} />;
 }
