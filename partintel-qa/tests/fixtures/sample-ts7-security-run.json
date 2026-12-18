@@ -1,0 +1,18 @@
+{
+  "databaseId": 50342791189,
+  "name": "PartIntel security",
+  "conclusion": "failure",
+  "displayTitle": "Bump typescript from 5.6.3 to 7.0.2 in /partintel-qa",
+  "headBranch": "dependabot/npm_and_yarn/partintel-qa/typescript-7.0.2",
+  "event": "pull_request",
+  "jobs": [
+    {
+      "name": "Secret and workflow controls",
+      "conclusion": "failure",
+      "steps": [
+        { "name": "Install dependencies", "conclusion": "success" },
+        { "name": "Scan for secret-like values", "conclusion": "failure" }
+      ]
+    }
+  ]
+}

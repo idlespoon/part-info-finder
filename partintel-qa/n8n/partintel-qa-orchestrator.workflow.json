@@ -12,7 +12,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const fs = require('fs');\nconst files = {\n  orchestrator: '/files/qa/latest-orchestrator.json',\n  queue: '/files/qa/approval-queue.json',\n  summary: '/files/qa/daily-summary.json'\n};\nfunction readJson(filePath) {\n  if (!fs.existsSync(filePath)) return null;\n  return JSON.parse(fs.readFileSync(filePath, 'utf8'));\n}\nconst orchestrator = readJson(files.orchestrator);\nconst queue = readJson(files.queue);\nconst summary = readJson(files.summary);\nif (!orchestrator || !queue || !summary) {\n  return [{ json: { ok: false, error: 'Run npm run qa:orchestrate before this workflow', productionChanges: false, autoMerge: false, autoDeploy: false } }];\n}\nreturn [{ json: { ok: true, orchestrator, queue, summary, productionChanges: false, autoMerge: false, autoDeploy: false, aiUsed: false } }];"
+        "jsCode": "const fs = require('fs');\nconst path = require('path');\nconst candidates = ['/files/qa', '/home/node/.n8n-files/qa'];\nfunction readJson(filePath) {\n  if (!fs.existsSync(filePath)) return null;\n  return JSON.parse(fs.readFileSync(filePath, 'utf8'));\n}\nconst reportDir = candidates.find((dir) => fs.existsSync(path.join(dir, 'latest-orchestrator.json')) && fs.existsSync(path.join(dir, 'approval-queue.json')) && fs.existsSync(path.join(dir, 'daily-summary.json')));\nif (!reportDir) {\n  return [{ json: { ok: false, error: 'Run npm run qa:orchestrate before this workflow', productionChanges: false, autoMerge: false, autoDeploy: false } }];\n}\nconst orchestrator = readJson(path.join(reportDir, 'latest-orchestrator.json'));\nconst queue = readJson(path.join(reportDir, 'approval-queue.json'));\nconst summary = readJson(path.join(reportDir, 'daily-summary.json'));\nreturn [{ json: { ok: true, reportDir, orchestrator, queue, summary, productionChanges: false, autoMerge: false, autoDeploy: false, aiUsed: false } }];"
       },
       "id": "read-orchestrator-reports",
       "name": "Read Local Orchestrator Reports",
@@ -22,7 +22,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const payload = $json;\nif (!payload.ok) return [{ json: payload }];\nconst pending = ((payload.queue && payload.queue.items) || []).filter(item => item.status === 'pending');\nconst failedRuns = (payload.orchestrator && payload.orchestrator.monitor && payload.orchestrator.monitor.failedRuns) || (payload.summary && payload.summary.failedRuns) || 0;\nreturn [{\n  json: {\n    ok: true,\n    failureCount: failedRuns,\n    pendingApprovals: pending.length,\n    estimatedCostUsd: (payload.summary && payload.summary.estimatedCostUsd) || 0,\n    autoMerge: false,\n    autoDeploy: false,\n    productionChanges: false,\n    aiUsed: false,\n    founderReport: {\n      title: 'PartIntel daily founder development summary',\n      date: payload.summary && payload.summary.date,\n      highlights: (payload.summary && payload.summary.highlights) || [],\n      nextAction: pending.length ? 'Review the local approval queue; do not merge or deploy' : 'No pending approvals'\n    }\n  }\n}];"
+        "jsCode": "const payload = $json;\nif (!payload.ok) return [{ json: payload }];\nconst pending = ((payload.queue && payload.queue.items) || []).filter(item => item.status === 'pending');\nconst failedRuns = (payload.orchestrator && payload.orchestrator.monitor && payload.orchestrator.monitor.failedRuns) || (payload.summary && payload.summary.failedRuns) || 0;\nconst rootCauseCount = (payload.orchestrator && payload.orchestrator.rootCauses && payload.orchestrator.rootCauses.groupCount) || (payload.summary && payload.summary.rootCauseCount) || 0;\nreturn [{\n  json: {\n    ok: true,\n    reportDir: payload.reportDir,\n    failureCount: failedRuns,\n    rootCauseCount,\n    pendingApprovals: pending.length,\n    estimatedCostUsd: (payload.summary && payload.summary.estimatedCostUsd) || 0,\n    autoMerge: false,\n    autoDeploy: false,\n    productionChanges: false,\n    aiUsed: false,\n    founderReport: {\n      title: 'PartIntel daily founder development summary',\n      date: payload.summary && payload.summary.date,\n      highlights: (payload.summary && payload.summary.highlights) || [],\n      nextAction: pending.length ? 'Review the local approval queue; do not merge or deploy' : 'No pending approvals'\n    }\n  }\n}];"
       },
       "id": "founder-report",
       "name": "Draft Founder Report",
@@ -32,7 +32,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const fs = require('fs');\nconst out = '/files/qa/latest-founder-report.json';\nfs.writeFileSync(out, JSON.stringify($json, null, 2));\nreturn [{ json: { ...$json, writtenTo: out, productionChanges: false } }];"
+        "jsCode": "const fs = require('fs');\nconst path = require('path');\nconst dir = ($json && $json.reportDir) || (fs.existsSync('/files/qa') ? '/files/qa' : '/home/node/.n8n-files/qa');\nfs.mkdirSync(dir, { recursive: true });\nconst out = path.join(dir, 'latest-founder-report.json');\nfs.writeFileSync(out, JSON.stringify($json, null, 2));\nreturn [{ json: { ...$json, writtenTo: out, productionChanges: false } }];"
       },
       "id": "write-founder-report",
       "name": "Write Local Founder Report",
@@ -58,7 +58,7 @@
   "meta": {
     "partintel": {
       "status": "importable",
-      "imported": false,
+      "imported": true,
       "publicWebhook": false,
       "n8nBind": "127.0.0.1:5679",
       "notes": "Import only after founder approval. Keep n8n bound to 127.0.0.1. This workflow reads local QA reports only. GitHub monitoring runs in partintel-qa with read-only credentials. Do not add GitHub merge, Vercel deploy, Neon, Clerk, Cursor Cloud Agent, or paid AI credentials."

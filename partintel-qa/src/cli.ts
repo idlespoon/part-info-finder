@@ -198,6 +198,7 @@ function orchestrateCommand(): number {
   });
   console.log(`Orchestrator report written to ${path.join(reportsDir(), 'latest-orchestrator.json')}`);
   console.log(`Runs inspected: ${result.monitor.runsInspected}; failed: ${result.monitor.failedRuns}`);
+  console.log(`Root causes: ${result.rootCauses.groupCount} from ${result.rootCauses.defectCount} defects`);
   console.log(`Pending approvals: ${pendingApprovals(result.queue).length}`);
   console.log(`Estimated cost USD: ${result.costs.estimatedCostUsd}`);
   console.log('AI used: false');

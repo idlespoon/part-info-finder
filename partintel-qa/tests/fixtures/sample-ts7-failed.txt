@@ -1,0 +1,6 @@
+QA foundation	TypeScript type checking	2026-12-18T16:52:56.3842761Z ##[error]src/cli.ts(1,16): error TS2591: Cannot find name 'fs'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node` and then add 'node' to the types field in your tsconfig.
+QA foundation	TypeScript type checking	2026-12-18T16:52:56.3860959Z ##[error]src/cli.ts(2,18): error TS2591: Cannot find name 'path'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node` and then add 'node' to the types field in your tsconfig.
+QA foundation	TypeScript type checking	2026-12-18T16:52:56.3866649Z ##[error]src/cli.ts(17,23): error TS2304: Cannot find name '__dirname'.
+QA foundation	TypeScript type checking	2026-12-18T16:52:56.3870559Z ##[error]src/cli.ts(43,5): error TS2584: Cannot find name 'console'. Do you need to change your target library? Try changing the 'lib' compiler option to include 'dom'.
+QA foundation	TypeScript type checking	2026-12-18T16:52:56.3892548Z ##[error]src/cli.ts(99,17): error TS2591: Cannot find name 'process'. Do you need to install type definitions for node? Try `npm i --save-dev @types/node` and then add 'node' to the types field in your tsconfig.
+QA foundation	TypeScript type checking	2026-12-18T16:52:56.4000000Z ##[error]src/workflow-validate.ts(80,45): error TS7006: Parameter 'name' implicitly has an 'any' type.

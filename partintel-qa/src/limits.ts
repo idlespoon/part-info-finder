@@ -12,9 +12,9 @@ export interface ExecutionLimits {
 
 export const DEFAULT_LIMITS: ExecutionLimits = {
   maxRunsPerPoll: 20,
-  maxFailedLogs: 10,
+  maxFailedLogs: 20,
   maxLogChars: 20000,
-  maxApiCallsPerRun: 40,
+  maxApiCallsPerRun: 50,
   maxRetries: 3,
   retryBackoffMs: 250,
   paidAiEnabled: false,
