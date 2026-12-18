@@ -8,11 +8,11 @@ When `DATABASE_URL` is empty, the app uses the labeled local demo catalog and pr
 
 ## Isolation rules
 
-- Use an isolated Neon development/staging branch for testing.
-- Do not test against a production Neon database.
-- Do not expose `DATABASE_URL`.
-- Do not automatically import unverified supplier research records.
-- Keep the catalog in labeled demonstration mode until approved records exist.
+- Preview and Development use Marketplace resource `partintel-mvp`.
+- Production uses a separate Marketplace resource `partintel-mvp-prod`.
+- Preview writes were not pointed at the production database.
+- `DATABASE_URL` is not committed or printed.
+- The catalog remains in labeled demonstration mode.
 
 ## Access path
 
@@ -26,12 +26,12 @@ Browser code never receives the connection string.
 
 ## Migrations
 
-1. Apply `partinfo-finder/drizzle/0000_partintel_0_3_0.sql`
-2. Apply `partinfo-finder/drizzle/0001_partintel_0_3_2.sql`
+Applied to both Neon resources:
 
-`0001` adds session payloads, private file bytes, Clerk ownership columns, RFQ commercial fields, text catalog IDs for demonstration records, and `supplier_applications`. It drops the original UUID foreign keys that would reject demo catalog IDs such as `part-6205-2rs`.
+1. `partinfo-finder/drizzle/0000_partintel_0_3_0.sql`
+2. `partinfo-finder/drizzle/0001_partintel_0_3_2.sql`
 
-Review both files before execution. Apply them only to the isolated staging branch.
+Identification now saves the session row before the usage row. Neon enforces `ai_usage_events.session_id` as a foreign key, so the earlier order failed on the live database.
 
 ## Persisted MVP records
 
@@ -44,17 +44,16 @@ Review both files before execution. Apply them only to the isolated staging bran
 | Supplier applications | `supplier_applications` |
 | Clerk-linked users | `app_users` |
 
-Upload size on Vercel is capped at 4 MB so request bodies stay under the platform limit.
-
 ## Current status — 2026-12-18
 
 | Check | Result |
 |-------|--------|
-| `DATABASE_URL` in the agent environment | Not set |
-| Neon API key | Not set |
-| Staging branch created | No |
-| Migrations applied | No |
-| Live persistence verified | No |
-| Local fallback persistence tests | Passed |
-
-Neon staging remains blocked until the Founder provides a staging connection string or Neon API access.
+| Preview resource | `partintel-mvp` / `flat-glade-73131418` |
+| Production resource | `partintel-mvp-prod` / `raspy-rain-88008254` |
+| Plan | Neon Free via Vercel Marketplace |
+| Region | `iad1` |
+| Neon Auth | Off; Clerk remains the application auth provider |
+| Preview schema | Applied |
+| Production schema | Applied |
+| Preview persistence | Session and referral rows verified |
+| Production persistence | Identify POST/GET verified on https://partinfo.work |

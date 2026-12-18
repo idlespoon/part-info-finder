@@ -42,3 +42,7 @@ Thumbs.db
 .vscode/
 .idea/
 *.log
+.vercel
+.env*
+!.env.example
+.clerk/

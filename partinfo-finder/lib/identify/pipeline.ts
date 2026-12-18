@@ -77,8 +77,9 @@ export async function runIdentification(
     createdAt: new Date().toISOString(),
   };
   session.updatedAt = new Date().toISOString();
+  const saved = await saveSession(session);
   await saveUsage(session.usage);
-  return saveSession(session);
+  return saved;
 }
 
 export async function continueIdentification(
