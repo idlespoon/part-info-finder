@@ -2,9 +2,15 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { clarificationProgress } from '@/lib/clarify/engine';
+import { formatSpecification, readableEvidenceKind, readableFieldLabel } from '@/lib/format/labels';
+import {
+  IDENTIFY_OPTIONS,
+  fieldsForModes,
+  type IdentifyMode,
+} from '@/lib/identify/workspace';
+import { RFQ_DRAFT_KEY, createRfqDraft, serializeRfqDraft } from '@/lib/rfq/draft';
 import type { IdentifySession } from '@/lib/types';
-
-type Mode = 'photo' | 'describe' | 'part-number' | 'document';
 
 interface SourcingOffer {
   offering: {
@@ -32,18 +38,21 @@ interface SessionPayload {
       manufacturerPartNumber: string;
       productCategory: string;
       verificationStatus: string;
+      specifications?: Record<string, string>;
       dataFreshness: { status: string; source: string; asOf: string | null };
       sourceReferences: Array<{ citation: string }>;
     };
   }>;
 }
 
-function formatPrice(cents: number | null): string {
-  if (cents == null) return 'Price unknown';
-  return `$${(cents / 100).toFixed(2)}`;
-}
-
-export function IdentifyWorkspace({ initialMode }: { initialMode: Mode }) {
+export function IdentifyWorkspace({
+  initialMode,
+  clerkEnabled,
+}: {
+  initialMode: IdentifyMode | null;
+  clerkEnabled: boolean;
+}) {
+  const [modes, setModes] = useState<IdentifyMode[]>(initialMode ? [initialMode] : []);
   const [text, setText] = useState('');
   const [partNumber, setPartNumber] = useState('');
   const [equipment, setEquipment] = useState('');
@@ -59,12 +68,16 @@ export function IdentifyWorkspace({ initialMode }: { initialMode: Mode }) {
   const [rfqEmail, setRfqEmail] = useState('');
   const [rfqMessage, setRfqMessage] = useState<string | null>(null);
 
-  const heading = useMemo(() => {
-    if (initialMode === 'photo') return 'Upload a photo of the part';
-    if (initialMode === 'part-number') return 'Enter a full or partial part number';
-    if (initialMode === 'document') return 'Upload documentation';
-    return 'Describe the part in your own words';
-  }, [initialMode]);
+  const fields = useMemo(() => fieldsForModes(modes), [modes]);
+  const progress = payload?.session.interpretation
+    ? clarificationProgress(payload.session.interpretation, payload.session.answers)
+    : null;
+
+  function toggleMode(mode: IdentifyMode) {
+    setModes((current) =>
+      current.includes(mode) ? current.filter((item) => item !== mode) : [...current, mode]
+    );
+  }
 
   async function uploadFiles(files: FileList | null, kind: 'image' | 'document') {
     if (!files?.length) return;
@@ -141,39 +154,6 @@ export function IdentifyWorkspace({ initialMode }: { initialMode: Mode }) {
     }
   }
 
-  async function submitRfq(partId?: string, offeringId?: string) {
-    if (!payload) return;
-    if (!rfqEmail.trim()) {
-      setError('Enter a contact email before submitting an RFQ.');
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const response = await fetch('/api/rfq', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: 'Identification RFQ',
-          notes: text || partNumber || 'Submitted with available identification evidence.',
-          contactEmail: rfqEmail,
-          quantity: 1,
-          partId,
-          offeringId,
-          sessionId: payload.session.id,
-          evidenceFileIds: fileIds,
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'RFQ failed.');
-      setRfqMessage(`RFQ submitted. Reference ${data.rfq.id}.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'RFQ failed.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function refer(offeringId: string) {
     const response = await fetch('/api/referrals', {
       method: 'POST',
@@ -188,118 +168,181 @@ export function IdentifyWorkspace({ initialMode }: { initialMode: Mode }) {
     setRfqMessage(data.notice);
   }
 
+  function prepareRfq(partId?: string, offeringId?: string) {
+    if (!payload) return;
+    const draft = createRfqDraft({
+      title: 'Identification RFQ',
+      notes: text || partNumber || 'Submitted with available identification evidence.',
+      contactEmail: rfqEmail,
+      quantity: 1,
+      partId,
+      offeringId,
+      sessionId: payload.session.id,
+      evidenceFileIds: fileIds,
+    });
+    window.sessionStorage.setItem(RFQ_DRAFT_KEY, serializeRfqDraft(draft));
+    window.location.href = clerkEnabled ? '/rfq/new?resume=1' : '/rfq/new?resume=1';
+  }
+
+  const userFacts =
+    payload?.session.interpretation?.observedFacts.filter((item) => item.kind === 'user_provided') || [];
+  const extractedFacts =
+    payload?.session.interpretation?.observedFacts.filter((item) => item.kind === 'extracted_source') || [];
+  const hypotheses = payload?.session.interpretation?.inferences || [];
+
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-3xl font-semibold text-navy-800">{heading}</h1>
+        <h1 className="text-3xl font-semibold text-navy-800">What are you trying to find?</h1>
         <p className="mt-2 text-slate-600">
-          You can combine photos, descriptions, part numbers, and documents. Unknown answers are
-          allowed.
+          Start with whatever you have. You can combine photos, descriptions, part numbers, and
+          documents. Technical terms are optional.
         </p>
       </div>
 
-      <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 md:grid-cols-2">
-        <label className="block text-sm font-medium">
-          Description
-          <textarea
-            className="mt-1 w-full rounded-md border border-slate-300 p-2"
-            rows={4}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            placeholder="Example: round metal ring from a conveyor roller, about 2 inches across"
-          />
-        </label>
-        <div className="space-y-3">
-          <label className="block text-sm font-medium">
-            Part number
-            <input
-              className="mt-1 w-full rounded-md border border-slate-300 p-2"
-              value={partNumber}
-              onChange={(event) => setPartNumber(event.target.value)}
-              placeholder="6205 or 6205-2RS"
-            />
-          </label>
-          <label className="block text-sm font-medium">
-            Equipment
-            <input
-              className="mt-1 w-full rounded-md border border-slate-300 p-2"
-              value={equipment}
-              onChange={(event) => setEquipment(event.target.value)}
-              placeholder="Conveyor, pump, fan..."
-            />
-          </label>
-          <label className="block text-sm font-medium">
-            Size or other characteristics
-            <input
-              className="mt-1 w-full rounded-md border border-slate-300 p-2"
-              value={characteristics}
-              onChange={(event) => setCharacteristics(event.target.value)}
-              placeholder="sealed, steel, 2-bolt housing"
-            />
-          </label>
-          <label className="block text-sm font-medium">
-            Dimensions
-            <input
-              className="mt-1 w-full rounded-md border border-slate-300 p-2"
-              value={dimensions}
-              onChange={(event) => setDimensions(event.target.value)}
-              placeholder="25 mm bore, 52 mm OD, 15 mm width"
-            />
-          </label>
-        </div>
-        <label className="block text-sm font-medium">
-          Photos
-          <input
-            className="mt-1 block w-full text-sm"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            capture="environment"
-            multiple
-            onChange={(event) => uploadFiles(event.target.files, 'image')}
-          />
-        </label>
-        <label className="block text-sm font-medium">
-          Documents
-          <input
-            className="mt-1 block w-full text-sm"
-            type="file"
-            accept="application/pdf,text/plain"
-            multiple
-            onChange={(event) => uploadFiles(event.target.files, 'document')}
-          />
-        </label>
-        {fileNames.length > 0 && (
-          <p className="md:col-span-2 text-sm text-slate-600">Private uploads: {fileNames.join(', ')}</p>
-        )}
-        <div className="md:col-span-2">
-          <button
-            type="button"
-            onClick={submitIdentify}
-            disabled={busy}
-            className="rounded-md bg-teal-700 px-4 py-2 font-medium text-white disabled:opacity-60"
-          >
-            Identify this part
-          </button>
-        </div>
+      <section className="grid gap-3 md:grid-cols-2">
+        {IDENTIFY_OPTIONS.map((option) => {
+          const selected = modes.includes(option.id);
+          return (
+            <button
+              key={option.id}
+              type="button"
+              onClick={() => toggleMode(option.id)}
+              className={`rounded-xl border p-5 text-left ${
+                selected ? 'border-teal-700 bg-teal-50' : 'border-slate-200 bg-white'
+              }`}
+            >
+              <h2 className="text-lg font-semibold text-navy-800">{option.title}</h2>
+              <p className="mt-2 text-sm text-slate-600">{option.body}</p>
+            </button>
+          );
+        })}
       </section>
+
+      {modes.length > 0 && (
+        <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 md:grid-cols-2">
+          {fields.description && (
+            <label className="block text-sm font-medium md:col-span-2">
+              Description
+              <textarea
+                className="mt-1 w-full rounded-md border border-slate-300 p-2"
+                rows={4}
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+                placeholder="Example: round metal ring from a conveyor roller, about 2 inches across"
+              />
+            </label>
+          )}
+          {fields.partNumber && (
+            <label className="block text-sm font-medium">
+              Part number
+              <input
+                className="mt-1 w-full rounded-md border border-slate-300 p-2"
+                value={partNumber}
+                onChange={(event) => setPartNumber(event.target.value)}
+                placeholder="6205 or 6205-2RS"
+              />
+            </label>
+          )}
+          {fields.equipment && (
+            <label className="block text-sm font-medium">
+              Equipment
+              <input
+                className="mt-1 w-full rounded-md border border-slate-300 p-2"
+                value={equipment}
+                onChange={(event) => setEquipment(event.target.value)}
+                placeholder="Conveyor, pump, fan..."
+              />
+            </label>
+          )}
+          {fields.characteristics && (
+            <label className="block text-sm font-medium">
+              Size or other characteristics
+              <input
+                className="mt-1 w-full rounded-md border border-slate-300 p-2"
+                value={characteristics}
+                onChange={(event) => setCharacteristics(event.target.value)}
+                placeholder="sealed, steel, 2-bolt housing"
+              />
+            </label>
+          )}
+          {fields.dimensions && (
+            <label className="block text-sm font-medium">
+              Dimensions
+              <input
+                className="mt-1 w-full rounded-md border border-slate-300 p-2"
+                value={dimensions}
+                onChange={(event) => setDimensions(event.target.value)}
+                placeholder="25 mm bore, 52 mm OD, 15 mm width"
+              />
+            </label>
+          )}
+          {fields.photos && (
+            <label className="block text-sm font-medium">
+              Photos
+              <input
+                className="mt-1 block w-full text-sm"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                capture="environment"
+                multiple
+                onChange={(event) => uploadFiles(event.target.files, 'image')}
+              />
+            </label>
+          )}
+          {fields.documents && (
+            <label className="block text-sm font-medium">
+              Documents
+              <input
+                className="mt-1 block w-full text-sm"
+                type="file"
+                accept="application/pdf,text/plain"
+                multiple
+                onChange={(event) => uploadFiles(event.target.files, 'document')}
+              />
+            </label>
+          )}
+          {fileNames.length > 0 && (
+            <p className="text-sm text-slate-600 md:col-span-2">Private uploads: {fileNames.join(', ')}</p>
+          )}
+          <div className="md:col-span-2">
+            <button
+              type="button"
+              onClick={submitIdentify}
+              disabled={busy}
+              className="rounded-md bg-teal-700 px-4 py-2 font-medium text-white disabled:opacity-60"
+            >
+              Identify this part
+            </button>
+          </div>
+        </section>
+      )}
 
       {error && <p className="rounded-md bg-red-50 p-3 text-sm text-red-800">{error}</p>}
       {rfqMessage && <p className="rounded-md bg-teal-50 p-3 text-sm text-teal-900">{rfqMessage}</p>}
 
       {payload?.session.interpretation && (
         <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
-          <h2 className="text-xl font-semibold text-navy-800">What PartIntel found</h2>
-          <p className="text-sm text-slate-600">
-            Mode: {payload.session.interpretation.mode}. Observed facts stay separate from AI
-            hypotheses. Missing commercial values stay unknown.
-          </p>
+          <h2 className="text-xl font-semibold text-navy-800">What we understand</h2>
           <div className="grid gap-4 md:grid-cols-2">
             <div>
-              <h3 className="font-medium">Extracted or user-provided information</h3>
+              <h3 className="font-medium">User-provided information</h3>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
-                {payload.session.interpretation.observedFacts.map((item, index) => (
+                {userFacts.length === 0 && <li>None yet</li>}
+                {userFacts.map((item, index) => (
                   <li key={`${item.field}-${index}`}>
-                    {item.field}: {item.value} <span className="text-slate-500">({item.kind})</span>
+                    {readableFieldLabel(item.field)}: {item.value}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h3 className="font-medium">Extracted information</h3>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+                {extractedFacts.length === 0 && <li>None</li>}
+                {extractedFacts.map((item, index) => (
+                  <li key={`${item.field}-${index}`}>
+                    {readableFieldLabel(item.field)}: {item.value}
                   </li>
                 ))}
               </ul>
@@ -307,12 +350,37 @@ export function IdentifyWorkspace({ initialMode }: { initialMode: Mode }) {
             <div>
               <h3 className="font-medium">AI-generated hypotheses</h3>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
-                {payload.session.interpretation.inferences.length === 0 && <li>None</li>}
-                {payload.session.interpretation.inferences.map((item, index) => (
+                {hypotheses.length === 0 && <li>None</li>}
+                {hypotheses.map((item, index) => (
                   <li key={`${item.field}-${index}`}>
-                    {item.field}: {item.value}
+                    {readableFieldLabel(item.field)}: {item.value}{' '}
+                    <span className="text-slate-500">({readableEvidenceKind(item.kind)})</span>
                   </li>
                 ))}
+              </ul>
+            </div>
+            <div>
+              <h3 className="font-medium">Verified catalog specifications</h3>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+                {payload.sourcing[0]?.catalogRecord?.specifications
+                  ? Object.entries(payload.sourcing[0].catalogRecord.specifications).map(([key, value]) => {
+                      const formatted = formatSpecification(key, value);
+                      return (
+                        <li key={key}>
+                          {formatted.label}: {formatted.display}
+                        </li>
+                      );
+                    })
+                  : payload.sourcing[0]?.match.part.specs &&
+                    Object.entries(payload.sourcing[0].match.part.specs).map(([key, value]) => {
+                      const formatted = formatSpecification(key, value);
+                      return (
+                        <li key={key}>
+                          {formatted.label}: {formatted.display}
+                        </li>
+                      );
+                    })}
+                {!payload.sourcing[0] && <li>No verified catalog specifications yet</li>}
               </ul>
             </div>
           </div>
@@ -323,12 +391,48 @@ export function IdentifyWorkspace({ initialMode }: { initialMode: Mode }) {
               ))}
             </div>
           )}
+          <details className="rounded-md bg-slate-50 p-3 text-sm">
+            <summary className="cursor-pointer font-medium">Technical details</summary>
+            <pre className="mt-2 overflow-x-auto whitespace-pre-wrap text-xs">
+              {JSON.stringify(
+                {
+                  interpretation: payload.session.interpretation,
+                  answers: payload.session.answers,
+                },
+                null,
+                2
+              )}
+            </pre>
+          </details>
+        </section>
+      )}
+
+      {payload && (
+        <section className="rounded-xl border border-slate-200 bg-white p-5">
+          <h2 className="text-xl font-semibold text-navy-800">What we still need</h2>
+          {progress && <p className="mt-2 text-sm text-slate-600">{progress.label}</p>}
+          {payload.session.answers.length > 0 && (
+            <ul className="mt-3 list-disc pl-5 text-sm">
+              {payload.session.answers.map((answer) => (
+                <li key={`${answer.questionId}-${answer.field}`}>
+                  {readableFieldLabel(answer.field)}:{' '}
+                  {answer.unknown ? 'Unknown / Not sure' : answer.value || 'No answer'}
+                </li>
+              ))}
+            </ul>
+          )}
+          {payload.session.questions.length === 0 && (
+            <p className="mt-2 text-sm text-slate-600">No further questions are queued.</p>
+          )}
         </section>
       )}
 
       {payload?.session.questions?.length ? (
         <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="text-xl font-semibold text-navy-800">A couple of helpful questions</h2>
+          <p className="text-sm text-slate-600">
+            These questions collect missing details. They do not mean the part has been identified.
+          </p>
           {payload.session.questions.map((question) => (
             <div key={question.id} className="space-y-2">
               <p className="font-medium">{question.prompt}</p>
@@ -366,10 +470,10 @@ export function IdentifyWorkspace({ initialMode }: { initialMode: Mode }) {
 
       {payload && (
         <section className="space-y-4">
-          <h2 className="text-xl font-semibold text-navy-800">Catalog matches and sourcing</h2>
+          <h2 className="text-xl font-semibold text-navy-800">Possible product matches</h2>
           {payload.sourcing.length === 0 && (
             <p className="rounded-md border border-slate-200 bg-white p-4 text-sm">
-              Identification is still uncertain. You can submit an RFQ with the evidence already
+              Identification is still uncertain. You can prepare an RFQ with the evidence already
               provided.
             </p>
           )}
@@ -392,44 +496,15 @@ export function IdentifyWorkspace({ initialMode }: { initialMode: Mode }) {
                   <li key={reason}>{reason}</li>
                 ))}
               </ul>
-              <div className="mt-4 grid gap-3 md:grid-cols-2">
-                <div className="rounded-md bg-slate-50 p-3 text-sm">
-                  <p className="font-medium">AI interpretation</p>
-                  <p>{match.evidence?.aiInterpretation.note || 'AI hypotheses are not verified engineering facts.'}</p>
-                </div>
-                <div className="rounded-md bg-slate-50 p-3 text-sm">
-                  <p className="font-medium">Documented product match</p>
-                  <p>
-                    {match.evidence?.documentedProductMatch.note ||
-                      `${match.part.manufacturer} ${match.part.partNumber}`}
-                  </p>
-                  {catalogRecord && (
-                    <p className="mt-1 text-slate-600">
-                      Catalog ID {catalogRecord.canonicalProductId}. Freshness:{' '}
-                      {catalogRecord.dataFreshness.status}. {catalogRecord.sourceReferences[0]?.citation}
-                    </p>
-                  )}
-                </div>
-                <div className="rounded-md bg-slate-50 p-3 text-sm">
-                  <p className="font-medium">Technical compatibility</p>
-                  <p>
-                    {match.evidence?.technicalCompatibility.note ||
-                      (match.compatibilityVerified
-                        ? 'Documented exact match only.'
-                        : 'Technical compatibility is not verified.')}
-                  </p>
-                </div>
-                <div className="rounded-md bg-slate-50 p-3 text-sm">
-                  <p className="font-medium">Supplier offer verification</p>
-                  <p>
-                    {match.evidence?.supplierOfferVerification.note ||
-                      'Supplier offers are evaluated separately from identification.'}
-                  </p>
-                </div>
-              </div>
               <p className="mt-2 text-sm">
                 Compatibility verified: {match.compatibilityVerified ? 'documented exact match' : 'no'}
               </p>
+              {catalogRecord && (
+                <p className="mt-1 text-sm text-slate-600">
+                  Catalog ID {catalogRecord.canonicalProductId}. Freshness:{' '}
+                  {catalogRecord.dataFreshness.status}. {catalogRecord.sourceReferences[0]?.citation}
+                </p>
+              )}
               <p className="mt-2 text-sm">
                 <Link href={`/compare?partId=${match.part.id}`}>Compare supplier options</Link>
               </p>
@@ -437,7 +512,7 @@ export function IdentifyWorkspace({ initialMode }: { initialMode: Mode }) {
                 {offers.map((offer) => (
                   <div key={offer.offering.id} className="rounded-md bg-slate-50 p-3 text-sm">
                     <p className="font-medium">{offer.supplier?.name || 'Supplier unknown'}</p>
-                    <p>{formatPrice(offer.offering.priceCents)}</p>
+                    <p>{offer.offering.priceCents == null ? 'Price unknown' : `$${(offer.offering.priceCents / 100).toFixed(2)}`}</p>
                     <p>
                       Delivery:{' '}
                       {offer.offering.leadTimeDays == null
@@ -458,9 +533,9 @@ export function IdentifyWorkspace({ initialMode }: { initialMode: Mode }) {
                       <button
                         type="button"
                         className="rounded border border-slate-300 px-3 py-1"
-                        onClick={() => submitRfq(match.part.id, offer.offering.id)}
+                        onClick={() => prepareRfq(match.part.id, offer.offering.id)}
                       >
-                        Request quote
+                        Prepare quote request
                       </button>
                     </div>
                   </div>
@@ -470,7 +545,11 @@ export function IdentifyWorkspace({ initialMode }: { initialMode: Mode }) {
           ))}
 
           <div className="rounded-xl border border-slate-200 bg-white p-5">
-            <h3 className="font-semibold">Submit an RFQ with available evidence</h3>
+            <h3 className="font-semibold">Next actions</h3>
+            <p className="mt-2 text-sm text-slate-600">
+              Prepare an RFQ with the evidence already collected. Sign-in is required before final
+              submission when authentication is configured.
+            </p>
             <input
               className="mt-3 w-full rounded-md border border-slate-300 p-2"
               placeholder="Contact email"
@@ -480,9 +559,9 @@ export function IdentifyWorkspace({ initialMode }: { initialMode: Mode }) {
             <button
               type="button"
               className="mt-3 rounded-md bg-teal-700 px-4 py-2 text-white"
-              onClick={() => submitRfq(payload.session.matches[0]?.part.id)}
+              onClick={() => prepareRfq(payload.session.matches[0]?.part.id)}
             >
-              Submit RFQ
+              Prepare RFQ
             </button>
           </div>
         </section>

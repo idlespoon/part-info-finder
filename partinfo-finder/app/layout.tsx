@@ -11,17 +11,18 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  const content = (
+  const page = (
+    <>
+      <SiteHeader />
+      <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
+    </>
+  );
+
+  return (
     <html lang="en">
       <body>
-        <SiteHeader />
-        <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
+        {clerkConfigured() ? <ClerkProvider>{page}</ClerkProvider> : page}
       </body>
     </html>
   );
-
-  if (clerkConfigured()) {
-    return <ClerkProvider>{content}</ClerkProvider>;
-  }
-  return content;
 }

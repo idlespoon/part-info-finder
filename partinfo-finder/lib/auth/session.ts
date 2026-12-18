@@ -12,7 +12,7 @@ export async function readClerkUser(): Promise<{ userId: string | null; email: s
   }
   const { auth, currentUser } = await import('@clerk/nextjs/server');
   const session = await auth();
-  if (!session.userId) {
+  if (!session.isAuthenticated || !session.userId) {
     return { userId: null, email: null };
   }
   const user = await currentUser();
