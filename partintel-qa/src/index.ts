@@ -1,8 +1,15 @@
 export { analyzeFailures, analyzeReport } from './analyze';
 export { classifyFailure } from './classify';
+export { diagnoseFailures } from './diagnose';
 export { fingerprintFailure } from './fingerprint';
+export { collectFailedGithubRuns, failuresFromGithubRun } from './github-ci';
+export { runOrchestrator } from './orchestrate';
+export { monitorFromRunList, monitorGithubActions } from './monitor';
+export { createApprovalQueue, enqueueDefectReviews, enqueueRootCauseReviews, decideApproval } from './approval-queue';
+export { buildDailyFounderSummary } from './daily-summary';
+export { groupClassifiedDefects, groupMonitorFailures, rootCauseSignature } from './root-cause';
 export { draftIssue, findDuplicate } from './issues';
-export { parseFailureLog, failuresFromReport } from './parse';
+export { parseFailureLog, failuresFromReport, stripGithubLogLine } from './parse';
 export { redactSecrets } from './redact';
 export { scanRepository } from './security-scan';
 export { requiredChecksPresent, validateWorkflowDirectory } from './workflow-validate';

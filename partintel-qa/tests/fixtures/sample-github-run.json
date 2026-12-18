@@ -1,0 +1,23 @@
+{
+  "databaseId": 50342887224,
+  "name": "PartIntel CI",
+  "conclusion": "failure",
+  "displayTitle": "Bump react from 19.1.4 to 19.3.1 in /partinfo-finder",
+  "headBranch": "dependabot/npm_and_yarn/partinfo-finder/react-19.3.1",
+  "event": "pull_request",
+  "jobs": [
+    {
+      "name": "QA foundation",
+      "conclusion": "success",
+      "steps": [{ "name": "Unit tests", "conclusion": "success" }]
+    },
+    {
+      "name": "Next.js application",
+      "conclusion": "failure",
+      "steps": [
+        { "name": "Install dependencies", "conclusion": "success" },
+        { "name": "Application build", "conclusion": "failure" }
+      ]
+    }
+  ]
+}

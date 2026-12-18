@@ -1,0 +1,35 @@
+{
+  "total_count": 3,
+  "workflow_runs": [
+    {
+      "id": 50343001680,
+      "name": "PartIntel CI",
+      "display_title": "Record verified CI results and main-branch protection",
+      "status": "completed",
+      "conclusion": "success",
+      "head_branch": "docs/build-0.2.1-report",
+      "event": "pull_request",
+      "html_url": "https://github.com/idlespoon/part-info-finder/actions/runs/50343001680"
+    },
+    {
+      "id": 50342887224,
+      "name": "PartIntel CI",
+      "display_title": "Bump react from 19.1.4 to 19.3.1 in /partinfo-finder",
+      "status": "completed",
+      "conclusion": "failure",
+      "head_branch": "dependabot/npm_and_yarn/partinfo-finder/react-19.3.1",
+      "event": "pull_request",
+      "html_url": "https://github.com/idlespoon/part-info-finder/actions/runs/50342887224"
+    },
+    {
+      "id": 50342887232,
+      "name": "PartIntel security",
+      "display_title": "Bump react from 19.1.4 to 19.3.1 in /partinfo-finder",
+      "status": "completed",
+      "conclusion": "success",
+      "head_branch": "dependabot/npm_and_yarn/partinfo-finder/react-19.3.1",
+      "event": "pull_request",
+      "html_url": "https://github.com/idlespoon/part-info-finder/actions/runs/50342887232"
+    }
+  ]
+}
