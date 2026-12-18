@@ -54,6 +54,7 @@ function writeStore(store: StoreShape): void {
 export function saveUploadedFile(input: {
   sessionId: string;
   ownerKey: string;
+  clerkUserId?: string | null;
   originalName: string;
   mimeType: string;
   kind: StoredFile['kind'];
@@ -67,6 +68,7 @@ export function saveUploadedFile(input: {
     id,
     sessionId: input.sessionId,
     ownerKey: input.ownerKey,
+    clerkUserId: input.clerkUserId || null,
     originalName: input.originalName,
     mimeType: input.mimeType,
     kind: input.kind,
@@ -127,6 +129,7 @@ export function getRfq(id: string): RfqRecord | undefined {
 }
 
 export function listRfqs(ownerKey: string): RfqRecord[] {
+  if (!ownerKey) return readStore().rfqs;
   return readStore().rfqs.filter((rfq) => rfq.ownerKey === ownerKey);
 }
 

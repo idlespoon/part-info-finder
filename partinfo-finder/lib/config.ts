@@ -1,8 +1,16 @@
 export const APP_NAME = 'PartIntel';
 
+const serverlessUploadCap = process.env.VERCEL ? 4 * 1024 * 1024 : Number.POSITIVE_INFINITY;
+
 export const UPLOAD_LIMITS = {
-  maxImageBytes: Number(process.env.PARTINTEL_MAX_IMAGE_BYTES || 8 * 1024 * 1024),
-  maxDocumentBytes: Number(process.env.PARTINTEL_MAX_DOCUMENT_BYTES || 10 * 1024 * 1024),
+  maxImageBytes: Math.min(
+    Number(process.env.PARTINTEL_MAX_IMAGE_BYTES || 8 * 1024 * 1024),
+    serverlessUploadCap
+  ),
+  maxDocumentBytes: Math.min(
+    Number(process.env.PARTINTEL_MAX_DOCUMENT_BYTES || 10 * 1024 * 1024),
+    serverlessUploadCap
+  ),
   maxFilesPerSession: Number(process.env.PARTINTEL_MAX_FILES_PER_SESSION || 5),
   identifyLimitPerHour: Number(process.env.PARTINTEL_IDENTIFY_LIMIT_PER_HOUR || 20),
 };

@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createOwnerKey, OWNER_COOKIE, readOwnerKey } from '@/lib/auth/owner';
+import { readClerkUser } from '@/lib/auth/session';
+import { upsertAppUser } from '@/lib/store/persist';
 import { runIdentification } from '@/lib/identify/pipeline';
 import { PaidAiNotAuthorizedError } from '@/lib/ai/provider';
 
@@ -13,6 +15,7 @@ export async function POST(request: Request) {
       partNumber?: string;
       equipment?: string;
       characteristics?: string;
+      dimensions?: string;
       fileIds?: string[];
     };
     const hasInput = Boolean(
@@ -20,12 +23,17 @@ export async function POST(request: Request) {
         body.partNumber?.trim() ||
         body.equipment?.trim() ||
         body.characteristics?.trim() ||
+        body.dimensions?.trim() ||
         (body.fileIds && body.fileIds.length)
     );
     if (!hasInput) {
       return NextResponse.json({ error: 'Provide a photo, description, part number, or document.' }, { status: 400 });
     }
-    const session = await runIdentification(ownerKey, body);
+    const clerk = await readClerkUser();
+    if (clerk.userId) {
+      await upsertAppUser({ clerkUserId: clerk.userId, email: clerk.email });
+    }
+    const session = await runIdentification(ownerKey, body, clerk.userId);
     const response = NextResponse.json({ session });
     response.cookies.set(OWNER_COOKIE, ownerKey, { httpOnly: true, sameSite: 'lax', path: '/' });
     return response;

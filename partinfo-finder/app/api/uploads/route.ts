@@ -2,13 +2,15 @@ import { NextResponse } from 'next/server';
 import { UPLOAD_LIMITS } from '@/lib/config';
 import { validateUpload } from '@/lib/files/validate';
 import { createOwnerKey, OWNER_COOKIE, readOwnerKey } from '@/lib/auth/owner';
-import { saveUploadedFile } from '@/lib/store/local-store';
+import { readClerkUser } from '@/lib/auth/session';
+import { saveUploadedFile } from '@/lib/store/persist';
 import type { FileKind } from '@/lib/types';
 
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
   const ownerKey = (await readOwnerKey()) || createOwnerKey();
+  const clerk = await readClerkUser();
   const form = await request.formData();
   const kind = (form.get('kind') === 'document' ? 'document' : 'image') as FileKind;
   const sessionId = String(form.get('sessionId') || 'unassigned');
@@ -34,13 +36,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: validation.error || 'Invalid file.' }, { status: 400 });
     }
     stored.push(
-      saveUploadedFile({
+      await saveUploadedFile({
         sessionId,
         ownerKey,
         originalName: file.name,
         mimeType: validation.mimeType,
         kind,
         bytes,
+        clerkUserId: clerk.userId,
       })
     );
   }

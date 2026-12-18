@@ -1,3 +1,9 @@
+import {
+  extractCategory,
+  extractDimensions,
+  extractManufacturers,
+  extractPartNumbers,
+} from '../ai/extract';
 import type { ClarificationAnswer, ClarificationQuestion, InterpretationResult } from '../types';
 
 const QUESTION_BANK: Record<string, ClarificationQuestion> = {
@@ -106,40 +112,63 @@ export function applyClarificationAnswers(
     });
     next.missingCriticalInformation = next.missingCriticalInformation.filter((field) => field !== answer.field);
     if (answer.field === 'readable_part_number_or_markings') {
-      next.candidatePartNumbers.push({
-        field: 'part_number',
-        value,
-        kind: 'user_provided',
-        source: `clarification:${answer.questionId}`,
-      });
-      next.searchParameters.partNumbers.push(value);
+      const extractedNumbers = extractPartNumbers(value);
+      const numbers = extractedNumbers.length ? extractedNumbers : [value];
+      for (const number of numbers) {
+        next.candidatePartNumbers.push({
+          field: 'part_number',
+          value: number,
+          kind: 'user_provided',
+          source: `clarification:${answer.questionId}`,
+        });
+        next.searchParameters.partNumbers.push(number);
+      }
+      const extractedManufacturers = extractManufacturers(value);
+      for (const manufacturer of extractedManufacturers) {
+        next.manufacturerMarkings.push({
+          field: 'manufacturer',
+          value: manufacturer,
+          kind: 'user_provided',
+          source: `clarification:${answer.questionId}`,
+        });
+        next.searchParameters.manufacturer = manufacturer;
+      }
     }
     if (answer.field === 'manufacturer_name') {
-      next.manufacturerMarkings.push({
-        field: 'manufacturer',
-        value,
-        kind: 'user_provided',
-        source: `clarification:${answer.questionId}`,
-      });
-      next.searchParameters.manufacturer = value;
+      const extractedManufacturers = extractManufacturers(value);
+      const manufacturers = extractedManufacturers.length ? extractedManufacturers : [value];
+      for (const manufacturer of manufacturers) {
+        next.manufacturerMarkings.push({
+          field: 'manufacturer',
+          value: manufacturer,
+          kind: 'user_provided',
+          source: `clarification:${answer.questionId}`,
+        });
+      }
+      next.searchParameters.manufacturer = manufacturers[0];
     }
     if (answer.field === 'product_category') {
-      next.searchParameters.category = value.toLowerCase();
+      const category = extractCategory(value) || value.toLowerCase();
+      next.searchParameters.category = category;
       next.probableCategory = {
         field: 'category',
-        value,
+        value: category,
         kind: 'user_provided',
         source: `clarification:${answer.questionId}`,
       };
     }
     if (answer.field === 'basic_size_or_dimensions') {
-      next.visibleDimensions.push({
-        field: 'dimension',
-        value,
-        kind: 'user_provided',
-        source: `clarification:${answer.questionId}`,
-      });
-      next.searchParameters.dimensions.push(value);
+      const extractedDimensions = extractDimensions(value);
+      const dimensions = extractedDimensions.length ? extractedDimensions : [value];
+      for (const dimension of dimensions) {
+        next.visibleDimensions.push({
+          field: 'dimension',
+          value: dimension,
+          kind: 'user_provided',
+          source: `clarification:${answer.questionId}`,
+        });
+        next.searchParameters.dimensions.push(dimension);
+      }
     }
     if (answer.field === 'equipment_application') {
       next.equipmentApplication = {

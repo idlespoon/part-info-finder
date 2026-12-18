@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 import { createOwnerKey, OWNER_COOKIE, readOwnerKey } from '@/lib/auth/owner';
+import { readClerkUser } from '@/lib/auth/session';
 import { getOffering, getSupplier } from '@/lib/catalog/repository';
-import { saveReferral } from '@/lib/store/local-store';
+import { saveReferral } from '@/lib/store/persist';
 
 export async function POST(request: Request) {
   const ownerKey = (await readOwnerKey()) || createOwnerKey();
+  const clerk = await readClerkUser();
   const body = (await request.json()) as { offeringId?: string };
   if (!body.offeringId) {
     return NextResponse.json({ error: 'Offering is required.' }, { status: 400 });
@@ -15,9 +17,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Unknown offering.' }, { status: 404 });
   }
   const supplier = getSupplier(offering.supplierId);
-  const referral = saveReferral({
+  const referral = await saveReferral({
     id: randomUUID(),
     ownerKey,
+    clerkUserId: clerk.userId,
     offeringId: offering.id,
     supplierId: offering.supplierId,
     destination: supplier?.website || null,

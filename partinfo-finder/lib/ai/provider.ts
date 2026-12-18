@@ -45,7 +45,7 @@ async function interpretWithPaidProvider(context: InterpreterContext): Promise<I
         {
           role: 'system',
           content:
-            'Extract industrial part identification facts as JSON matching schema 0.3.0. Do not invent part numbers, specs, prices, inventory, or compatibility. Distinguish observed facts from inferences. Set inventedSpecifications to false.',
+            'Extract industrial part identification facts as JSON matching schema 0.3.1. Do not invent part numbers, specs, prices, inventory, or compatibility. Distinguish observed facts from inferences. Set inventedSpecifications to false.',
         },
         {
           role: 'user',

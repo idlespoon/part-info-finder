@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { readOwnerKey } from '@/lib/auth/owner';
+import { readClerkUser } from '@/lib/auth/session';
 import { continueIdentification } from '@/lib/identify/pipeline';
 import type { ClarificationAnswer } from '@/lib/types';
 
@@ -10,7 +11,8 @@ export async function POST(
   context: { params: Promise<{ sessionId: string }> }
 ) {
   const ownerKey = await readOwnerKey();
-  if (!ownerKey) {
+  const clerk = await readClerkUser();
+  if (!ownerKey && !clerk.userId) {
     return NextResponse.json({ error: 'Identification session not found.' }, { status: 404 });
   }
   const { sessionId } = await context.params;
@@ -19,7 +21,13 @@ export async function POST(
     fileIds?: string[];
   };
   try {
-    const session = await continueIdentification(ownerKey, sessionId, body.answers || [], body.fileIds || []);
+    const session = await continueIdentification(
+      ownerKey || '',
+      sessionId,
+      body.answers || [],
+      body.fileIds || [],
+      clerk.userId
+    );
     return NextResponse.json({ session });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Clarification failed.';

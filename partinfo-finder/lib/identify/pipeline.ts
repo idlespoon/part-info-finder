@@ -3,13 +3,14 @@ import { interpretInput } from '../ai/provider';
 import { applyClarificationAnswers, nextClarificationQuestions } from '../clarify/engine';
 import { checkIdentifyLimit, estimateIdentificationCost } from '../cost/limits';
 import { matchProducts, overallMatchConfidence } from '../match/engine';
+import { canAccessStoredFile } from '../auth/access';
 import {
   getSession,
   getStoredFile,
   readStoredFileBytes,
   saveSession,
   saveUsage,
-} from '../store/local-store';
+} from '../store/persist';
 import type { ClarificationAnswer, IdentifyInput, IdentifySession } from '../types';
 
 function newSession(ownerKey: string, input: IdentifyInput): IdentifySession {
@@ -29,17 +30,27 @@ function newSession(ownerKey: string, input: IdentifyInput): IdentifySession {
   };
 }
 
-export async function runIdentification(ownerKey: string, input: IdentifyInput): Promise<IdentifySession> {
+export async function runIdentification(
+  ownerKey: string,
+  input: IdentifyInput,
+  clerkUserId: string | null = null
+): Promise<IdentifySession> {
   const limit = checkIdentifyLimit(ownerKey);
   if (!limit.ok) {
     throw new Error('Identification request limit reached. Try again later.');
   }
 
   const session = newSession(ownerKey, input);
-  const files = (input.fileIds || [])
-    .map((id) => getStoredFile(id))
-    .filter((file): file is NonNullable<typeof file> => Boolean(file && file.ownerKey === ownerKey))
-    .map((file) => ({ ...file, bytes: readStoredFileBytes(file) }));
+  session.clerkUserId = clerkUserId;
+  const files = (
+    await Promise.all(
+      (input.fileIds || []).map(async (id) => {
+        const file = await getStoredFile(id);
+        if (!file || !canAccessStoredFile(file, ownerKey, clerkUserId)) return null;
+        return { ...file, bytes: await readStoredFileBytes(file) };
+      })
+    )
+  ).filter((file): file is NonNullable<typeof file> => Boolean(file));
 
   const interpretation = await interpretInput({ input, files });
   const questions = nextClarificationQuestions(interpretation);
@@ -66,7 +77,7 @@ export async function runIdentification(ownerKey: string, input: IdentifyInput):
     createdAt: new Date().toISOString(),
   };
   session.updatedAt = new Date().toISOString();
-  saveUsage(session.usage);
+  await saveUsage(session.usage);
   return saveSession(session);
 }
 
@@ -74,16 +85,22 @@ export async function continueIdentification(
   ownerKey: string,
   sessionId: string,
   answers: ClarificationAnswer[],
-  extraFileIds: string[] = []
+  extraFileIds: string[] = [],
+  clerkUserId: string | null = null
 ): Promise<IdentifySession> {
-  const session = getSession(sessionId);
-  if (!session || session.ownerKey !== ownerKey) {
+  const session = await getSession(sessionId);
+  if (!session || !canAccessStoredFile(session, ownerKey, clerkUserId)) {
     throw new Error('Identification session not found.');
   }
 
-  const extraFiles = extraFileIds
-    .map((id) => getStoredFile(id))
-    .filter((file): file is NonNullable<typeof file> => Boolean(file && file.ownerKey === ownerKey));
+  const extraFiles = (
+    await Promise.all(
+      extraFileIds.map(async (id) => {
+        const file = await getStoredFile(id);
+        return file && canAccessStoredFile(file, ownerKey, clerkUserId) ? file : null;
+      })
+    )
+  ).filter((file): file is NonNullable<typeof file> => Boolean(file));
 
   const mergedInput: IdentifyInput = {
     ...session.input,
@@ -91,12 +108,20 @@ export async function continueIdentification(
     text: [session.input.text, ...answers.filter((answer) => answer.value).map((answer) => answer.value)]
       .filter(Boolean)
       .join('\n'),
+    dimensions:
+      answers.find((answer) => answer.field === 'basic_size_or_dimensions' && answer.value)?.value ||
+      session.input.dimensions,
   };
 
-  const files = (mergedInput.fileIds || [])
-    .map((id) => getStoredFile(id))
-    .filter((file): file is NonNullable<typeof file> => Boolean(file && file.ownerKey === ownerKey))
-    .map((file) => ({ ...file, bytes: readStoredFileBytes(file) }));
+  const files = (
+    await Promise.all(
+      (mergedInput.fileIds || []).map(async (id) => {
+        const file = await getStoredFile(id);
+        if (!file || !canAccessStoredFile(file, ownerKey, clerkUserId)) return null;
+        return { ...file, bytes: await readStoredFileBytes(file) };
+      })
+    )
+  ).filter((file): file is NonNullable<typeof file> => Boolean(file));
 
   const fresh = await interpretInput({ input: mergedInput, files });
   const interpretation = applyClarificationAnswers(fresh, [...session.answers, ...answers]);

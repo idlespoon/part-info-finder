@@ -1,22 +1,35 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 import { clerkConfigured } from '@/lib/config';
+import { canAccessOwnedRecord, canAccessStoredFile, supplierRoleRestricted } from '@/lib/auth/access';
 import { createOwnerKey, OWNER_COOKIE, readOwnerKey } from '@/lib/auth/owner';
+import { readClerkUser } from '@/lib/auth/session';
 import { getOffering, getPart } from '@/lib/catalog/repository';
-import { getSession, getStoredFile, saveRfq } from '@/lib/store/local-store';
+import { checkRfqLimit } from '@/lib/cost/limits';
+import { getAppUser, getSession, getStoredFile, saveRfq, upsertAppUser } from '@/lib/store/persist';
 
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
-  if (clerkConfigured()) {
-    const { auth } = await import('@clerk/nextjs/server');
-    const session = await auth();
-    if (!session.userId) {
-      return NextResponse.json({ error: 'Sign in to submit an RFQ.' }, { status: 401 });
-    }
+  const clerk = await readClerkUser();
+  if (clerkConfigured() && !clerk.userId) {
+    return NextResponse.json({ error: 'Sign in to submit an RFQ.' }, { status: 401 });
   }
 
   const ownerKey = (await readOwnerKey()) || createOwnerKey();
+  const limit = checkRfqLimit(clerk.userId || ownerKey);
+  if (!limit.ok) {
+    return NextResponse.json({ error: 'RFQ request limit reached. Try again later.' }, { status: 429 });
+  }
+
+  if (clerk.userId) {
+    const existing = await getAppUser(clerk.userId);
+    if (supplierRoleRestricted(existing?.role)) {
+      return NextResponse.json({ error: 'Supplier accounts cannot submit buyer RFQs.' }, { status: 403 });
+    }
+    await upsertAppUser({ clerkUserId: clerk.userId, email: clerk.email });
+  }
+
   const body = (await request.json()) as {
     title?: string;
     notes?: string;
@@ -44,20 +57,22 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Unknown offering.' }, { status: 400 });
   }
   if (body.sessionId) {
-    const identify = getSession(body.sessionId);
-    if (!identify || identify.ownerKey !== ownerKey) {
+    const identify = await getSession(body.sessionId);
+    if (!identify || !canAccessOwnedRecord(identify, ownerKey, clerk.userId)) {
       return NextResponse.json({ error: 'Identification session not found.' }, { status: 404 });
     }
   }
 
-  const evidenceFileIds = (body.evidenceFileIds || []).filter((id) => {
-    const file = getStoredFile(id);
-    return Boolean(file && file.ownerKey === ownerKey);
-  });
+  const evidenceFileIds = [];
+  for (const id of body.evidenceFileIds || []) {
+    const file = await getStoredFile(id);
+    if (file && canAccessStoredFile(file, ownerKey, clerk.userId)) evidenceFileIds.push(id);
+  }
 
-  const rfq = saveRfq({
+  const rfq = await saveRfq({
     id: randomUUID(),
     ownerKey,
+    clerkUserId: clerk.userId,
     status: 'submitted',
     title: body.title?.trim() || 'Part identification RFQ',
     notes: body.notes?.trim() || '',

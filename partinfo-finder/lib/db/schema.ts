@@ -114,20 +114,23 @@ export const identifySessions = pgTable('identify_sessions', {
   status: text('status').notNull(),
   input: jsonb('input').notNull(),
   interpretation: jsonb('interpretation'),
+  payload: jsonb('payload'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const uploadedFiles = pgTable('uploaded_files', {
   id: uuid('id').defaultRandom().primaryKey(),
-  sessionId: uuid('session_id'),
+  sessionId: text('session_id'),
   ownerKey: text('owner_key').notNull(),
+  clerkUserId: text('clerk_user_id'),
   originalName: text('original_name').notNull(),
   mimeType: text('mime_type').notNull(),
   kind: text('kind').notNull(),
   sizeBytes: integer('size_bytes').notNull(),
   sha256: text('sha256').notNull(),
   storageKey: text('storage_key').notNull(),
+  contentBase64: text('content_base64'),
   isPublic: boolean('is_public').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -143,7 +146,7 @@ export const clarificationTurns = pgTable('clarification_turns', {
 export const productMatches = pgTable('product_matches', {
   id: uuid('id').defaultRandom().primaryKey(),
   sessionId: uuid('session_id').notNull(),
-  partId: uuid('part_id'),
+  partId: text('part_id'),
   classification: matchClassEnum('classification').notNull(),
   score: integer('score').notNull(),
   reasons: jsonb('reasons').notNull(),
@@ -165,10 +168,14 @@ export const rfqs = pgTable('rfqs', {
   id: uuid('id').defaultRandom().primaryKey(),
   buyerUserId: uuid('buyer_user_id'),
   ownerKey: text('owner_key').notNull(),
+  clerkUserId: text('clerk_user_id'),
   status: rfqStatusEnum('status').notNull().default('draft'),
   title: text('title'),
   notes: text('notes'),
   contactEmail: text('contact_email'),
+  quantity: integer('quantity').notNull().default(1),
+  partId: text('part_id'),
+  offeringId: text('offering_id'),
   sessionId: uuid('session_id'),
   evidenceFileIds: jsonb('evidence_file_ids').notNull().default([]),
   isDemo: boolean('is_demo').notNull().default(false),
@@ -178,8 +185,20 @@ export const rfqs = pgTable('rfqs', {
 export const referralEvents = pgTable('referral_events', {
   id: uuid('id').defaultRandom().primaryKey(),
   ownerKey: text('owner_key').notNull(),
-  offeringId: uuid('offering_id'),
-  supplierId: uuid('supplier_id'),
+  clerkUserId: text('clerk_user_id'),
+  offeringId: text('offering_id'),
+  supplierId: text('supplier_id'),
   destination: text('destination'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const supplierApplications = pgTable('supplier_applications', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  ownerKey: text('owner_key').notNull(),
+  clerkUserId: text('clerk_user_id'),
+  companyName: text('company_name').notNull(),
+  contactEmail: text('contact_email').notNull(),
+  notes: text('notes'),
+  status: text('status').notNull().default('submitted'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });

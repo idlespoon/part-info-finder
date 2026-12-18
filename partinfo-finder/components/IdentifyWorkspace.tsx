@@ -17,6 +17,8 @@ interface SourcingOffer {
   supplier: { id: string; name: string; website: string | null; isDemo: boolean } | null;
   missingPrice: boolean;
   missingDelivery: boolean;
+  verificationLabel?: string;
+  confirmedLiveOffer?: boolean;
 }
 
 interface SessionPayload {
@@ -24,6 +26,15 @@ interface SessionPayload {
   sourcing: Array<{
     match: IdentifySession['matches'][number];
     offers: SourcingOffer[];
+    catalogRecord?: {
+      canonicalProductId: string;
+      manufacturer: string;
+      manufacturerPartNumber: string;
+      productCategory: string;
+      verificationStatus: string;
+      dataFreshness: { status: string; source: string; asOf: string | null };
+      sourceReferences: Array<{ citation: string }>;
+    };
   }>;
 }
 
@@ -37,6 +48,7 @@ export function IdentifyWorkspace({ initialMode }: { initialMode: Mode }) {
   const [partNumber, setPartNumber] = useState('');
   const [equipment, setEquipment] = useState('');
   const [characteristics, setCharacteristics] = useState('');
+  const [dimensions, setDimensions] = useState('');
   const [fileIds, setFileIds] = useState<string[]>([]);
   const [fileNames, setFileNames] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -85,7 +97,7 @@ export function IdentifyWorkspace({ initialMode }: { initialMode: Mode }) {
       const response = await fetch('/api/identify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, partNumber, equipment, characteristics, fileIds }),
+        body: JSON.stringify({ text, partNumber, equipment, characteristics, dimensions, fileIds }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Identification failed.');
@@ -131,6 +143,10 @@ export function IdentifyWorkspace({ initialMode }: { initialMode: Mode }) {
 
   async function submitRfq(partId?: string, offeringId?: string) {
     if (!payload) return;
+    if (!rfqEmail.trim()) {
+      setError('Enter a contact email before submitting an RFQ.');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -218,7 +234,16 @@ export function IdentifyWorkspace({ initialMode }: { initialMode: Mode }) {
               className="mt-1 w-full rounded-md border border-slate-300 p-2"
               value={characteristics}
               onChange={(event) => setCharacteristics(event.target.value)}
-              placeholder="25 mm bore, sealed, steel"
+              placeholder="sealed, steel, 2-bolt housing"
+            />
+          </label>
+          <label className="block text-sm font-medium">
+            Dimensions
+            <input
+              className="mt-1 w-full rounded-md border border-slate-300 p-2"
+              value={dimensions}
+              onChange={(event) => setDimensions(event.target.value)}
+              placeholder="25 mm bore, 52 mm OD, 15 mm width"
             />
           </label>
         </div>
@@ -348,7 +373,7 @@ export function IdentifyWorkspace({ initialMode }: { initialMode: Mode }) {
               provided.
             </p>
           )}
-          {payload.sourcing.map(({ match, offers }) => (
+          {payload.sourcing.map(({ match, offers, catalogRecord }) => (
             <article key={match.part.id} className="rounded-xl border border-slate-200 bg-white p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-lg font-semibold">
@@ -367,8 +392,46 @@ export function IdentifyWorkspace({ initialMode }: { initialMode: Mode }) {
                   <li key={reason}>{reason}</li>
                 ))}
               </ul>
+              <div className="mt-4 grid gap-3 md:grid-cols-2">
+                <div className="rounded-md bg-slate-50 p-3 text-sm">
+                  <p className="font-medium">AI interpretation</p>
+                  <p>{match.evidence?.aiInterpretation.note || 'AI hypotheses are not verified engineering facts.'}</p>
+                </div>
+                <div className="rounded-md bg-slate-50 p-3 text-sm">
+                  <p className="font-medium">Documented product match</p>
+                  <p>
+                    {match.evidence?.documentedProductMatch.note ||
+                      `${match.part.manufacturer} ${match.part.partNumber}`}
+                  </p>
+                  {catalogRecord && (
+                    <p className="mt-1 text-slate-600">
+                      Catalog ID {catalogRecord.canonicalProductId}. Freshness:{' '}
+                      {catalogRecord.dataFreshness.status}. {catalogRecord.sourceReferences[0]?.citation}
+                    </p>
+                  )}
+                </div>
+                <div className="rounded-md bg-slate-50 p-3 text-sm">
+                  <p className="font-medium">Technical compatibility</p>
+                  <p>
+                    {match.evidence?.technicalCompatibility.note ||
+                      (match.compatibilityVerified
+                        ? 'Documented exact match only.'
+                        : 'Technical compatibility is not verified.')}
+                  </p>
+                </div>
+                <div className="rounded-md bg-slate-50 p-3 text-sm">
+                  <p className="font-medium">Supplier offer verification</p>
+                  <p>
+                    {match.evidence?.supplierOfferVerification.note ||
+                      'Supplier offers are evaluated separately from identification.'}
+                  </p>
+                </div>
+              </div>
               <p className="mt-2 text-sm">
                 Compatibility verified: {match.compatibilityVerified ? 'documented exact match' : 'no'}
+              </p>
+              <p className="mt-2 text-sm">
+                <Link href={`/compare?partId=${match.part.id}`}>Compare supplier options</Link>
               </p>
               <div className="mt-4 space-y-3">
                 {offers.map((offer) => (
@@ -382,7 +445,8 @@ export function IdentifyWorkspace({ initialMode }: { initialMode: Mode }) {
                         : `${offer.offering.leadTimeDays} days documented`}
                     </p>
                     {offer.missingPrice && <p>Missing pricing information.</p>}
-                    {offer.offering.isDemo && <p>Confirmed supplier offer: no. Demo listing only.</p>}
+                    <p>{offer.verificationLabel || 'Confirmed supplier offer: no.'}</p>
+                    {offer.offering.isDemo && <p>Demo listing only. Live inventory is not claimed.</p>}
                     <div className="mt-2 flex flex-wrap gap-2">
                       <button
                         type="button"

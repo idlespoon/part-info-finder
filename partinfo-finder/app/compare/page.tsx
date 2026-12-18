@@ -1,9 +1,14 @@
-import { DEMO_OFFERINGS } from '@/lib/catalog/demo-catalog';
-import { getPart, getSupplier } from '@/lib/catalog/repository';
+import { getPart, getSupplier, listOfferingsForPart } from '@/lib/catalog/repository';
 import { scoreOffering } from '@/lib/compare/score';
 
-export default function ComparePage() {
-  const rows = DEMO_OFFERINGS.filter((offering) => offering.partId === 'part-6205-2rs').map((offering) => {
+export default async function ComparePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ partId?: string }>;
+}) {
+  const params = await searchParams;
+  const selectedPart = (params.partId && getPart(params.partId)) || getPart('part-6205-2rs');
+  const rows = (selectedPart ? listOfferingsForPart(selectedPart.id) : []).map((offering) => {
     const part = getPart(offering.partId)!;
     const supplier = getSupplier(offering.supplierId)!;
     return { offering, part, supplier, score: scoreOffering(part, offering) };
@@ -15,6 +20,12 @@ export default function ComparePage() {
       <p className="text-slate-600">
         Deterministic scores use documented fields only. Unknown price or delivery stays unknown.
       </p>
+      {selectedPart && (
+        <p className="text-sm text-slate-600">
+          Comparing offers for {selectedPart.manufacturer} {selectedPart.partNumber}
+          {selectedPart.isDemo ? ' · Demo catalog' : ''}.
+        </p>
+      )}
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table className="min-w-full text-left text-sm">
           <thead className="bg-slate-100">
@@ -43,9 +54,11 @@ export default function ComparePage() {
           </tbody>
         </table>
       </div>
+      {rows.length === 0 && (
+        <p className="text-sm text-slate-600">No documented supplier offers are available for this part.</p>
+      )}
       <p className="text-sm text-slate-600">
-        Demo comparison for SKF 6205-2RS. Verified data outranks unverified data. Demo listings are
-        not confirmed commercial offers.
+        Verified data outranks unverified data. Demo listings are not confirmed commercial offers.
       </p>
     </div>
   );

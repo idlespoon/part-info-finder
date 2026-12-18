@@ -1,10 +1,10 @@
 {
   "name": "partintel-web",
-  "version": "0.3.0",
+  "version": "0.3.2",
   "private": true,
   "description": "PartIntel industrial parts identification and sourcing marketplace",
   "engines": {
-    "node": ">=18.18.0"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "next dev",

@@ -69,8 +69,12 @@ export function extractCategory(text: string): string | null {
 }
 
 export function extractDimensions(text: string): string[] {
-  const matches = text.match(/\b\d+(?:\.\d+)?\s*(?:mm|cm|in|inch|inches|")\b/gi) || [];
-  return [...new Set(matches.map((item) => item.trim()))];
+  const matches =
+    text.match(/\b\d+(?:\.\d+)?\s*(?:mm|cm|m|in|inch|inches|")\b/gi) || [];
+  const labeled = text.match(
+    /\b(?:bore|od|id|width|stroke|length|diameter)\s*[:=]?\s*\d+(?:\.\d+)?\s*(?:mm|cm|in|inch|inches|")?\b/gi
+  ) || [];
+  return [...new Set([...matches, ...labeled].map((item) => item.trim()))];
 }
 
 export function extractPdfText(bytes: Buffer): string {
