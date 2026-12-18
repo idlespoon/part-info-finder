@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials/
+backups/
+
+# QA build and local reports
+partintel-qa/dist/
+partintel-qa/reports/*
+!partintel-qa/reports/.gitkeep
+
+# Local n8n runtime
+partintel-automation/.env
+partintel-automation/local-files/*
+!partintel-automation/local-files/.gitkeep
+partintel-automation/backups/
+partintel-automation/credentials/
+
+# Portable local toolchains and Next.js artifacts
+.tools/
+partinfo-finder/.next/
+partinfo-finder/out/
+partinfo-finder/.data/
+partinfo-finder/coverage/
+partinfo-finder/*.tsbuildinfo
+
+# Local agent runtime, portable toolchains leftovers, and editor state
+.grok/
+.cursor/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

@@ -1,0 +1,8 @@
+{
+  "name": "partintel-automation",
+  "private": true,
+  "description": "PartIntel local supplier discovery automation",
+  "dependencies": {
+    "osm-pbf-parser": "2.3.0"
+  }
+}

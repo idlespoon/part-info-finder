@@ -1,0 +1,29 @@
+{
+  "name": "partintel-qa",
+  "version": "0.2.0",
+  "private": true,
+  "description": "PartIntel autonomous development and QA foundation. Classifies failures and drafts issues without modifying production code.",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=17"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint \"src/**/*.ts\" \"tests/**/*.ts\"",
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node dist/tests/run-tests.js",
+    "qa:analyze": "npm run build && node dist/src/cli.js analyze",
+    "ci:validate": "npm run build && node dist/src/cli.js validate-ci",
+    "security:scan": "npm run build && node dist/src/cli.js security-scan",
+    "ci:local": "npm run build && node dist/src/cli.js local-ci"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "4.0.9",
+    "@types/node": "17.0.45",
+    "@typescript-eslint/eslint-plugin": "7.18.0",
+    "@typescript-eslint/parser": "7.18.0",
+    "eslint": "8.57.1",
+    "js-yaml": "4.3.3",
+    "typescript": "5.6.3"
+  }
+}

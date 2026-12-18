@@ -1,0 +1,85 @@
+name: PartIntel security
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-audit:
+    name: Dependency security scanning
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: partintel-qa/package-lock.json
+
+      - name: Install QA dependencies
+        working-directory: partintel-qa
+        run: npm ci
+
+      - name: Audit QA dependencies
+        working-directory: partintel-qa
+        run: npm audit --audit-level=high
+
+      - name: Audit Next.js application if present
+        shell: bash
+        run: |
+          set -euo pipefail
+          for dir in partinfo-finder apps/web web; do
+            if [ -f "$dir/package.json" ] && grep -q '"next"' "$dir/package.json"; then
+              echo "Auditing $dir"
+              cd "$dir"
+              if [ -f package-lock.json ]; then npm ci; else npm install; fi
+              npm audit --audit-level=high
+              exit 0
+            fi
+          done
+          echo "No Next.js application lockfile is present; skipped web dependency audit."
+
+      - name: Confirm automation package has no third-party npm dependencies
+        working-directory: partintel-automation
+        run: |
+          if [ -f package.json ]; then
+            echo "partintel-automation/package.json exists; audit it."
+            if [ -f package-lock.json ]; then npm ci; else npm install; fi
+            npm audit --audit-level=high
+          else
+            echo "partintel-automation has no package.json and no third-party npm dependencies."
+          fi
+
+  secret-and-workflow-controls:
+    name: Secret and workflow controls
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: partintel-qa
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: partintel-qa/package-lock.json
+
+      - name: Install QA dependencies
+        run: npm ci
+
+      - name: Scan for secret-like values
+        run: npm run security:scan
+
+      - name: Validate least-privilege workflows
+        run: npm run ci:validate

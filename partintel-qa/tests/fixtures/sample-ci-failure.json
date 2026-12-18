@@ -1,0 +1,25 @@
+{
+  "generatedAt": "2026-12-18T16:00:00.000Z",
+  "project": "PartIntel",
+  "milestone": "0.2.0",
+  "gitRemoteVerified": false,
+  "productionChanges": false,
+  "checks": [
+    {
+      "name": "unit",
+      "command": "npm test",
+      "ok": false,
+      "exitCode": 1,
+      "durationMs": 12,
+      "stdout": "FAIL  duplicate detection flags same Cleveland company — expected DUPLICATE, got UNIQUE",
+      "stderr": ""
+    }
+  ],
+  "failures": [
+    {
+      "check": "unit",
+      "name": "duplicate detection flags same Cleveland company",
+      "message": "expected DUPLICATE, got UNIQUE"
+    }
+  ]
+}

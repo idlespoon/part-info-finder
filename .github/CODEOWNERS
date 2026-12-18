@@ -1,0 +1,3 @@
+# Founder review is required before protected-branch merges.
+# This file does not enable branch protection by itself.
+* @idlespoon

@@ -1,0 +1,17 @@
+{
+  "label": "SYNTHETIC_DEMONSTRATION_FIXTURES",
+  "warning": "These records are fictional PartIntel demonstration fixtures. They are not real suppliers and must not be mixed with verified commercial records.",
+  "source": "src/supplier-discovery/engine.js DEMO_CATALOG",
+  "fixtureIds": [
+    "demo-001",
+    "demo-002",
+    "demo-003",
+    "demo-004",
+    "demo-005",
+    "demo-006",
+    "demo-007",
+    "demo-008",
+    "demo-009",
+    "demo-010"
+  ]
+}

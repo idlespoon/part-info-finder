@@ -1,0 +1,59 @@
+import { NextResponse } from 'next/server';
+import { UPLOAD_LIMITS } from '@/lib/config';
+import { validateUpload } from '@/lib/files/validate';
+import { createOwnerKey, OWNER_COOKIE, readOwnerKey } from '@/lib/auth/owner';
+import { saveUploadedFile } from '@/lib/store/local-store';
+import type { FileKind } from '@/lib/types';
+
+export const runtime = 'nodejs';
+
+export async function POST(request: Request) {
+  const ownerKey = (await readOwnerKey()) || createOwnerKey();
+  const form = await request.formData();
+  const kind = (form.get('kind') === 'document' ? 'document' : 'image') as FileKind;
+  const sessionId = String(form.get('sessionId') || 'unassigned');
+  const files = form.getAll('files').filter((item): item is File => item instanceof File);
+
+  if (!files.length) {
+    return NextResponse.json({ error: 'No files uploaded.' }, { status: 400 });
+  }
+  if (files.length > UPLOAD_LIMITS.maxFilesPerSession) {
+    return NextResponse.json({ error: 'Too many files in one request.' }, { status: 400 });
+  }
+
+  const stored = [];
+  for (const file of files) {
+    const bytes = Buffer.from(await file.arrayBuffer());
+    const validation = validateUpload({
+      originalName: file.name,
+      declaredMime: file.type || 'application/octet-stream',
+      bytes,
+      kind,
+    });
+    if (!validation.ok || !validation.mimeType) {
+      return NextResponse.json({ error: validation.error || 'Invalid file.' }, { status: 400 });
+    }
+    stored.push(
+      saveUploadedFile({
+        sessionId,
+        ownerKey,
+        originalName: file.name,
+        mimeType: validation.mimeType,
+        kind,
+        bytes,
+      })
+    );
+  }
+
+  const response = NextResponse.json({
+    files: stored.map((file) => ({
+      id: file.id,
+      originalName: file.originalName,
+      mimeType: file.mimeType,
+      kind: file.kind,
+      sizeBytes: file.sizeBytes,
+    })),
+  });
+  response.cookies.set(OWNER_COOKIE, ownerKey, { httpOnly: true, sameSite: 'lax', path: '/' });
+  return response;
+}

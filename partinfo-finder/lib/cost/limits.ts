@@ -1,0 +1,31 @@
+import { UPLOAD_LIMITS } from '../config';
+
+interface Bucket {
+  count: number;
+  resetAt: number;
+}
+
+const buckets = new Map<string, Bucket>();
+
+export function checkIdentifyLimit(ownerKey: string, now = Date.now()): { ok: boolean; remaining: number } {
+  const current = buckets.get(ownerKey);
+  if (!current || current.resetAt <= now) {
+    buckets.set(ownerKey, { count: 1, resetAt: now + 60 * 60 * 1000 });
+    return { ok: true, remaining: UPLOAD_LIMITS.identifyLimitPerHour - 1 };
+  }
+  if (current.count >= UPLOAD_LIMITS.identifyLimitPerHour) {
+    return { ok: false, remaining: 0 };
+  }
+  current.count += 1;
+  return { ok: true, remaining: UPLOAD_LIMITS.identifyLimitPerHour - current.count };
+}
+
+export function resetIdentifyLimits(): void {
+  buckets.clear();
+}
+
+export function estimateIdentificationCost(mode: 'demo' | 'paid', requestCount: number): number | null {
+  if (mode === 'demo') return 0;
+  if (requestCount <= 0) return 0;
+  return null;
+}

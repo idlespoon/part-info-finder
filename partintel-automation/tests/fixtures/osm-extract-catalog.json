@@ -1,0 +1,31 @@
+{
+  "providerId": "osm_extract",
+  "retrievedAt": "2026-12-18T00:00:00.000Z",
+  "sourceFile": "TEST_FIXTURE_NOT_REAL_RESEARCH",
+  "attribution": "TEST FIXTURE",
+  "candidates": [
+    {
+      "providerId": "osm_extract",
+      "providerRecordId": "node/1",
+      "sourceUrl": "https://www.openstreetmap.org/node/1",
+      "companyName": "TEST FIXTURE OSM Bearing Supply",
+      "website": "https://test-osm-bearing.example",
+      "streetAddress": "10 Fixture Ave",
+      "city": "Cleveland",
+      "state": "OH",
+      "postalCode": "44114",
+      "country": "US",
+      "publicBusinessPhone": "216-555-0100",
+      "publicBusinessEmail": null,
+      "latitude": 41.4993,
+      "longitude": -81.6944,
+      "coordinateSource": "SOURCE_REPORTED",
+      "productCategories": ["industrial_bearings"],
+      "supplierSpecialization": "Labeled test fixture, not a real supplier",
+      "catalogUrl": null,
+      "onlinePurchasingAvailable": null,
+      "rfqAvailable": null,
+      "geographicServiceArea": null
+    }
+  ]
+}

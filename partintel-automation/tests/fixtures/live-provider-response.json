@@ -1,0 +1,44 @@
+{
+  "label": "TEST_FIXTURE_NOT_REAL_RESEARCH",
+  "warning": "These records are deterministic test fixtures. They are not real suppliers and must not be mixed with verified commercial records.",
+  "googlePlacesValid": {
+    "places": [
+      {
+        "id": "places/TEST_PLACE_ID",
+        "displayName": { "text": "TEST FIXTURE Places Response Co" },
+        "formattedAddress": "1 Test Plaza, Cleveland, OH",
+        "websiteUri": "https://test-places-response.example",
+        "nationalPhoneNumber": "216-555-0100",
+        "location": { "latitude": 41.5, "longitude": -81.69 }
+      }
+    ]
+  },
+  "googlePlacesRateLimit": { "status": "OVER_QUERY_LIMIT" },
+  "googlePlacesAuthFailure": { "status": "REQUEST_DENIED" },
+  "osmValid": {
+    "elements": [
+      {
+        "type": "node",
+        "id": 1,
+        "lat": 41.5,
+        "lon": -81.69,
+        "tags": {
+          "name": "TEST FIXTURE OSM Node",
+          "website": "https://test-osm-node.example",
+          "addr:city": "Cleveland",
+          "addr:state": "OH"
+        }
+      }
+    ]
+  },
+  "censusValid": {
+    "result": {
+      "addressMatches": [
+        {
+          "matchedAddress": "1500 FIXTURE AVE, CLEVELAND, OH, 44115",
+          "coordinates": { "x": -81.6937, "y": 41.4975 }
+        }
+      ]
+    }
+  }
+}

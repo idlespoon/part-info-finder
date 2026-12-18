@@ -1,0 +1,27 @@
+# Secrets and local env
+.env
+.env.local
+.env.*.local
+
+# Credential / backup material
+credentials/
+backups/
+*.backup
+*.sql
+*.sqlite
+*.db
+
+# Temporary execution / exports with secrets
+tmp/
+temp/
+local-files/*
+!local-files/.gitkeep
+
+# Local Node dependencies
+node_modules/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

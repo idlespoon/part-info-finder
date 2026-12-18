@@ -1,0 +1,146 @@
+name: PartIntel CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: partintel-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qa-foundation:
+    name: QA foundation
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: partintel-qa
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: partintel-qa/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript type checking
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Validate CI configuration
+        run: npm run ci:validate
+
+      - name: Secret scan
+        run: npm run security:scan
+
+  automation-tests:
+    name: Automation unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install automation dependencies
+        working-directory: partintel-automation
+        run: |
+          if [ -f package-lock.json ]; then npm ci; elif [ -f package.json ]; then npm install; fi
+
+      - name: Run supplier-discovery tests without production credentials
+        working-directory: partintel-automation
+        run: node tests/run-tests.js
+
+  web-app:
+    name: Next.js application
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Detect Next.js application
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          candidates=("partinfo-finder" "apps/web" "web" ".")
+          found=""
+          for dir in "${candidates[@]}"; do
+            if [ -f "$dir/package.json" ] && grep -q '"next"' "$dir/package.json"; then
+              if [ -d "$dir/app" ] || [ -d "$dir/src/app" ] || [ -d "$dir/pages" ] || [ -d "$dir/src/pages" ]; then
+                found="$dir"
+                break
+              fi
+              echo "Next.js package.json found in $dir, but application source directories are not present yet."
+            fi
+          done
+          echo "dir=$found" >> "$GITHUB_OUTPUT"
+          if [ -z "$found" ]; then
+            echo "No runnable Next.js application source is present in this repository."
+            echo "Skipping typecheck, lint, test, and build for the web app."
+          fi
+
+      - name: Set up Node.js
+        if: steps.detect.outputs.dir != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: ${{ steps.detect.outputs.dir }}/package-lock.json
+
+      - name: Install dependencies
+        if: steps.detect.outputs.dir != ''
+        working-directory: ${{ steps.detect.outputs.dir }}
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: TypeScript type checking
+        if: steps.detect.outputs.dir != ''
+        working-directory: ${{ steps.detect.outputs.dir }}
+        run: npm run typecheck
+
+      - name: Lint
+        if: steps.detect.outputs.dir != ''
+        working-directory: ${{ steps.detect.outputs.dir }}
+        run: npm run lint --if-present
+
+      - name: Unit tests
+        if: steps.detect.outputs.dir != ''
+        working-directory: ${{ steps.detect.outputs.dir }}
+        env:
+          CI: true
+        run: npm test --if-present
+
+      - name: Application build
+        if: steps.detect.outputs.dir != ''
+        working-directory: ${{ steps.detect.outputs.dir }}
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: npm run build
+
+      - name: Dependency security scanning
+        if: steps.detect.outputs.dir != ''
+        working-directory: ${{ steps.detect.outputs.dir }}
+        run: npm audit --audit-level=high

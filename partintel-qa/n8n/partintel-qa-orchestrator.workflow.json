@@ -1,0 +1,53 @@
+{
+  "name": "PartIntel - QA Orchestrator (design only)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst path = '/files/qa/latest-ci.json';\nif (!fs.existsSync(path)) {\n  return [{ json: { ok: false, error: 'CI report not found', productionChanges: false } }];\n}\nconst report = JSON.parse(fs.readFileSync(path, 'utf8'));\nreturn [{ json: { ok: true, report, productionChanges: false } }];"
+      },
+      "id": "read-ci-report",
+      "name": "Read Local CI Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const payload = $json;\nconst failures = (payload.report && payload.report.failures) || [];\nconst approvals = [];\nif (failures.some(f => /secret|security|deploy|merge/i.test(JSON.stringify(f)))) {\n  approvals.push('Security or release-control failure requires founder review');\n}\nreturn [{\n  json: {\n    failureCount: failures.length,\n    approvalsRequired: approvals,\n    autoMerge: false,\n    autoDeploy: false,\n    productionChanges: false,\n    founderReport: {\n      title: 'PartIntel QA founder report',\n      failureCount: failures.length,\n      nextAction: failures.length ? 'Review drafted issues; do not merge or deploy' : 'No open CI failures'\n    }\n  }\n}];"
+      },
+      "id": "founder-report",
+      "name": "Draft Founder Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 300]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [[{ "node": "Read Local CI Report", "type": "main", "index": 0 }]]
+    },
+    "Read Local CI Report": {
+      "main": [[{ "node": "Draft Founder Report", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "partintel": {
+      "status": "design-only",
+      "imported": false,
+      "publicWebhook": false,
+      "notes": "Do not import until the founder approves. Keep n8n bound to 127.0.0.1. Do not add GitHub merge, Vercel deploy, Neon, or Clerk credentials."
+    }
+  }
+}
