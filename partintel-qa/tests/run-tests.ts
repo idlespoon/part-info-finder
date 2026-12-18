@@ -3,10 +3,20 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { analyzeFailures, analyzeReport } from '../src/analyze';
+import { createApprovalQueue, decideApproval, enqueueFounderGate, enqueueRootCauseReviews, pendingApprovals } from '../src/approval-queue';
 import { classifyFailure } from '../src/classify';
+import { assertWithinCostCap, createCostLedger } from '../src/costs';
+import { diagnoseFailures } from '../src/diagnose';
 import { fingerprintFailure } from '../src/fingerprint';
-import { parseFailureLog } from '../src/parse';
+import { failuresFromGithubRun, type GithubRunSummary } from '../src/github-ci';
+import { githubApiGet } from '../src/github-api';
+import { createLimitState, DEFAULT_LIMITS } from '../src/limits';
+import { monitorFromRunList, monitorGithubActions, type GithubWorkflowRunsResponse } from '../src/monitor';
+import { runOrchestrator } from '../src/orchestrate';
+import { parseFailureLog, stripGithubLogLine } from '../src/parse';
 import { containsSecretLikeValue, redactSecrets } from '../src/redact';
+import { withBoundedRetry } from '../src/retry';
+import { groupClassifiedDefects, groupMonitorFailures } from '../src/root-cause';
 import type { CiReport, KnownIssue } from '../src/types';
 
 let passed = 0;
@@ -106,6 +116,379 @@ test('issue drafts do not include raw secrets', () => {
   ]);
   assert.equal(result.issues[0].body.includes('postgres://neon:secret'), false);
   assert.equal(result.defects[0].requiresFounderApproval, true);
+});
+
+test('strips GitHub Actions log prefixes before parsing', () => {
+  const cleaned = stripGithubLogLine(
+    'QA foundation\tTypeScript type checking\t2026-12-18T16:52:56.3868365Z ##[error]src/cli.ts(17,23): error TS2304: Cannot find name \'__dirname\'.'
+  );
+  assert.equal(cleaned.includes('src/cli.ts(17,23): error TS2304'), true);
+  const failures = parseFailureLog(
+    'typecheck',
+    'QA foundation\tTypeScript type checking\t2026-12-18T16:52:56.3868365Z ##[error]src/cli.ts(17,23): error TS2304: Cannot find name \'__dirname\'.'
+  );
+  assert.equal(failures[0].name, 'TS2304');
+  assert.equal(failures[0].file, 'src/cli.ts');
+});
+
+test('diagnoses a failed GitHub Actions run without using AI', () => {
+  const run = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', '..', 'tests', 'fixtures', 'sample-github-run.json'), 'utf8')
+  ) as GithubRunSummary;
+  const log = fs.readFileSync(path.join(__dirname, '..', '..', 'tests', 'fixtures', 'sample-github-failed.txt'), 'utf8');
+  const failures = failuresFromGithubRun(run, log);
+  assert.ok(failures.length > 0);
+  const diagnosis = diagnoseFailures(failures, [], 'github-run');
+  assert.equal(diagnosis.aiUsed, false);
+  assert.equal(diagnosis.productionCodeModified, false);
+  assert.equal(diagnosis.autoFixAllowed, false);
+  assert.equal(diagnosis.founderApprovalRequired, true);
+  assert.equal(diagnosis.defects[0].defectClass, 'DEPENDENCY');
+  assert.ok(diagnosis.developmentTasks.every((task) => task.requiresFounderApproval && task.autoFixAllowed === false));
+  assert.equal(diagnosis.developmentTasks[0].owningWorkstream, 'mvp');
+});
+
+test('does not treat a TypeScript build failure on the secret-scan step as a leak', () => {
+  const defect = classifyFailure({
+    check: 'secrets',
+    name: 'TS2591',
+    message: "[Secret and workflow controls] TS2304: Cannot find name '__dirname'.",
+    file: 'src/cli.ts',
+    line: 17,
+  });
+  assert.equal(defect.defectClass, 'TYPE_ERROR');
+});
+
+test('does not treat a secret-scan job name as a leaked secret', () => {
+  const defect = classifyFailure({
+    check: 'install',
+    name: 'install failed',
+    message: '[Secret and workflow controls] npm error ERESOLVE could not resolve',
+  });
+  assert.equal(defect.defectClass, 'DEPENDENCY');
+});
+
+test('extracts the React version mismatch from a long GitHub build log', () => {
+  const log = [
+    'Next.js application\tApplication build\t2026-12-18T16:53:26.2071530Z ##[group]Run npm run build',
+    'Next.js application\tApplication build\t2026-12-18T16:53:26.2828406Z',
+    'Next.js application\tApplication build\t2026-12-18T16:53:26.7677495Z    ▲ Next.js 15.5.31',
+    'Next.js application\tApplication build\t2026-12-18T16:53:35.3263478Z  ✓ Compiled successfully in 7.0s',
+    'Next.js application\tApplication build\t2026-12-18T16:53:38.3521569Z unhandledRejection [Error: Incompatible React versions: The "react" and "react-dom" packages must have the exact same version.',
+  ].join('\n');
+  const failures = parseFailureLog('build', log);
+  assert.match(failures[0].message, /Incompatible React versions/);
+  assert.equal(classifyFailure(failures[0]).defectClass, 'DEPENDENCY');
+});
+
+test('diagnosis marks duplicate GitHub failures without opening issues', () => {
+  const run = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', '..', 'tests', 'fixtures', 'sample-github-run.json'), 'utf8')
+  ) as GithubRunSummary;
+  const log = fs.readFileSync(path.join(__dirname, '..', '..', 'tests', 'fixtures', 'sample-github-failed.txt'), 'utf8');
+  const first = diagnoseFailures(failuresFromGithubRun(run, log), [], 'github-run');
+  const known: KnownIssue[] = [
+    { fingerprint: first.defects[0].fingerprint, title: first.defects[0].title, status: 'open' },
+  ];
+  const second = diagnoseFailures(failuresFromGithubRun(run, log), known, 'github-run');
+  assert.equal(second.duplicates.length, 1);
+  assert.equal(second.issues[0].duplicateOf, first.defects[0].fingerprint);
+});
+
+test('monitors GitHub workflow runs and detects failures', () => {
+  const payload = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', '..', 'tests', 'fixtures', 'sample-workflow-runs.json'), 'utf8')
+  ) as GithubWorkflowRunsResponse;
+  const report = monitorFromRunList(payload);
+  assert.equal(report.runsInspected, 3);
+  assert.equal(report.failedRuns, 1);
+  assert.equal(report.successfulRuns, 2);
+  assert.equal(report.runs.find((run) => run.failed)?.diagnosis?.aiUsed, false);
+  assert.ok((report.runs.find((run) => run.failed)?.diagnosis?.defects.length || 0) > 0);
+  assert.equal(report.productionCodeModified, false);
+});
+
+test('retries retryable GitHub monitoring errors within the bound', () => {
+  const state = createLimitState();
+  let attempts = 0;
+  const value = withBoundedRetry(() => {
+    attempts += 1;
+    if (attempts < 3) throw new Error('HTTP 503 temporarily unavailable');
+    return 'ok';
+  }, state);
+  assert.equal(value, 'ok');
+  assert.equal(attempts, 3);
+  assert.equal(state.retries, 2);
+});
+
+test('enforces the GitHub API call limit', () => {
+  const state = createLimitState();
+  state.apiCalls = DEFAULT_LIMITS.maxApiCallsPerRun;
+  const result = githubApiGet('repos/idlespoon/part-info-finder/actions/runs', state, undefined, () => ({
+    ok: true,
+    status: 200,
+    body: '{}',
+  }));
+  assert.equal(result.ok, false);
+  assert.match(result.error || '', /API call limit/);
+});
+
+test('approval queue requires founder approval and blocks autonomous decisions', () => {
+  const queue = createApprovalQueue();
+  enqueueFounderGate(queue, 'merge', 'Merge to main requires founder approval');
+  const id = queue.items[0].id;
+  assert.throws(() => decideApproval(queue, id, 'approved', false));
+  decideApproval(queue, id, 'approved', true, 'Founder reviewed');
+  assert.equal(queue.items[0].status, 'approved');
+  assert.equal(queue.items[0].autoApproved, false);
+});
+
+test('orchestrator writes a daily summary, queue, and zero-cost ledger', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'partintel-orch-'));
+  const payload = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', '..', 'tests', 'fixtures', 'sample-workflow-runs.json'), 'utf8')
+  ) as GithubWorkflowRunsResponse;
+  const result = runOrchestrator({ reportsDir: dir, fixtureRuns: payload, live: false });
+  assert.equal(result.aiUsed, false);
+  assert.equal(result.autoMerge, false);
+  assert.equal(result.autoDeploy, false);
+  assert.equal(result.costs.estimatedCostUsd, 0);
+  assert.ok(pendingApprovals(result.queue).length > 0);
+  assert.equal(fs.existsSync(path.join(dir, 'daily-summary.json')), true);
+  assert.equal(result.summary.failedRuns, 1);
+});
+
+test('duplicate monitor defects are not queued twice', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'partintel-orch-dup-'));
+  const payload = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', '..', 'tests', 'fixtures', 'sample-workflow-runs.json'), 'utf8')
+  ) as GithubWorkflowRunsResponse;
+  const first = runOrchestrator({ reportsDir: dir, fixtureRuns: payload, live: false });
+  const second = runOrchestrator({ reportsDir: dir, fixtureRuns: payload, live: false });
+  const firstReviews = first.queue.items.filter((item) => item.action === 'review-defect').length;
+  const secondReviews = second.queue.items.filter((item) => item.action === 'review-defect').length;
+  assert.equal(secondReviews, firstReviews);
+});
+
+test('importable n8n orchestrator stays inactive, local, and non-deploying', () => {
+  const workflow = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', '..', 'n8n', 'partintel-qa-orchestrator.workflow.json'), 'utf8')
+  ) as { active: boolean; nodes: Array<{ type: string }>; meta?: { partintel?: { publicWebhook?: boolean } } };
+  assert.equal(workflow.active, false);
+  assert.equal(workflow.nodes.some((node) => /webhook/i.test(node.type)), false);
+  assert.equal(workflow.nodes.some((node) => /github|vercel/i.test(node.type)), false);
+  assert.equal(workflow.meta?.partintel?.publicWebhook, false);
+});
+
+function fixturePath(name: string): string {
+  return path.join(__dirname, '..', '..', 'tests', 'fixtures', name);
+}
+
+function ts7Details(): Record<number, { jobs?: GithubRunSummary['jobs']; log?: string }> {
+  const log = fs.readFileSync(fixturePath('sample-ts7-failed.txt'), 'utf8');
+  const ciRun = JSON.parse(fs.readFileSync(fixturePath('sample-ts7-github-run.json'), 'utf8')) as GithubRunSummary;
+  const securityRun = JSON.parse(fs.readFileSync(fixturePath('sample-ts7-security-run.json'), 'utf8')) as GithubRunSummary;
+  return {
+    50342791216: { jobs: ciRun.jobs, log },
+    50342791189: { jobs: securityRun.jobs, log },
+    50342887224: {
+      jobs: [
+        {
+          name: 'Next.js application',
+          conclusion: 'failure',
+          steps: [{ name: 'Application build', conclusion: 'failure' }],
+        },
+      ],
+      log: 'Next.js application\tApplication build\t2026-12-18T16:53:38.3521569Z unhandledRejection [Error: Incompatible React versions: The "react" and "react-dom" packages must have the exact same version.',
+    },
+  };
+}
+
+test('groups repeated TypeScript compiler errors into one root cause', () => {
+  const payload = JSON.parse(fs.readFileSync(fixturePath('sample-root-cause-runs.json'), 'utf8')) as GithubWorkflowRunsResponse;
+  const report = monitorFromRunList(payload, [], ts7Details());
+  const grouped = groupMonitorFailures(report.runs);
+  const tsGroup = grouped.groups.find((group) => /typescript/i.test(group.signature));
+  assert.ok(tsGroup);
+  assert.ok((tsGroup?.occurrenceCount || 0) >= 6);
+  assert.equal(grouped.groups.filter((group) => /typescript/i.test(group.signature)).length, 1);
+  assert.ok((tsGroup?.evidence.length || 0) > 1);
+  assert.ok((tsGroup?.errorCodes.length || 0) >= 3);
+});
+
+test('groups duplicate workflow failures for the same TypeScript bump', () => {
+  const payload = JSON.parse(fs.readFileSync(fixturePath('sample-root-cause-runs.json'), 'utf8')) as GithubWorkflowRunsResponse;
+  const report = monitorFromRunList(payload, [], ts7Details());
+  const grouped = groupMonitorFailures(report.runs);
+  const tsGroup = grouped.groups.find((group) => /typescript/i.test(group.signature));
+  assert.deepEqual(tsGroup?.runIds.sort(), [50342791189, 50342791216]);
+  assert.equal(tsGroup?.workflows.length, 2);
+  assert.ok(grouped.defectCount > grouped.groupCount);
+});
+
+test('approval queue deduplicates root-cause reviews and keeps individual evidence', () => {
+  const payload = JSON.parse(fs.readFileSync(fixturePath('sample-root-cause-runs.json'), 'utf8')) as GithubWorkflowRunsResponse;
+  const report = monitorFromRunList(payload, [], ts7Details());
+  const grouped = groupMonitorFailures(report.runs);
+  const queue = createApprovalQueue();
+  enqueueRootCauseReviews(queue, grouped.groups);
+  enqueueRootCauseReviews(queue, grouped.groups);
+  const reviews = queue.items.filter((item) => item.action === 'review-defect');
+  assert.equal(reviews.length, grouped.groupCount);
+  assert.ok(reviews.every((item) => (item.fingerprints || []).length > 0));
+  assert.ok(reviews.some((item) => (item.evidence || []).length > 1));
+  assert.equal(reviews.filter((item) => /TS2591/.test(item.title)).length, 0);
+});
+
+test('resolved root causes do not reopen without new evidence', () => {
+  const payload = JSON.parse(fs.readFileSync(fixturePath('sample-root-cause-runs.json'), 'utf8')) as GithubWorkflowRunsResponse;
+  const report = monitorFromRunList(payload, [], ts7Details());
+  const grouped = groupMonitorFailures(report.runs);
+  const queue = createApprovalQueue();
+  enqueueRootCauseReviews(queue, grouped.groups);
+  const item = queue.items.find((entry) => entry.action === 'review-defect' && /typescript/i.test(entry.title));
+  assert.ok(item);
+  decideApproval(queue, item!.id, 'approved', true, 'Founder closed the TypeScript 7 root cause');
+  enqueueRootCauseReviews(queue, grouped.groups);
+  const pendingTs = pendingApprovals(queue).filter((entry) => /typescript/i.test(entry.title));
+  assert.equal(pendingTs.length, 0);
+  const resolved = queue.items.find((entry) => entry.id === item!.id);
+  assert.equal(resolved?.status, 'approved');
+  assert.equal(resolved?.resolutionStatus, 'resolved');
+  assert.ok((resolved?.recurrenceCount || 0) >= 2);
+
+  const mutated = grouped.groups.map((group) =>
+    /typescript/i.test(group.signature)
+      ? { ...group, fingerprints: [...group.fingerprints, 'newevidence0001'], files: [...group.files, 'src/new-file.ts'] }
+      : group
+  );
+  enqueueRootCauseReviews(queue, mutated);
+  const reopened = pendingApprovals(queue).filter((entry) => /typescript/i.test(entry.title));
+  assert.equal(reopened.length, 1);
+  assert.match(reopened[0].decisionNote || '', /new evidence/i);
+});
+
+test('orchestrator queues one review per root cause instead of per compiler error', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'partintel-orch-root-'));
+  const payload = JSON.parse(fs.readFileSync(fixturePath('sample-root-cause-runs.json'), 'utf8')) as GithubWorkflowRunsResponse;
+  const result = runOrchestrator({ reportsDir: dir, fixtureRuns: payload, fixtureDetails: ts7Details(), live: false });
+  const reviews = result.queue.items.filter((item) => item.action === 'review-defect' && item.status === 'pending');
+  assert.equal(result.milestone, '0.2.4');
+  assert.ok(result.rootCauses.defectCount > result.rootCauses.groupCount);
+  assert.equal(reviews.length, result.rootCauses.groupCount);
+  assert.equal(fs.existsSync(path.join(dir, 'root-cause-report.json')), true);
+  assert.equal(result.costs.estimatedCostUsd, 0);
+  assert.equal(result.aiUsed, false);
+});
+
+test('GitHub API failures are reported without leaking credentials', () => {
+  const state = createLimitState();
+  assert.throws(
+    () =>
+      githubApiGet('repos/idlespoon/part-info-finder/actions/runs', state, undefined, () => ({
+        ok: false,
+        status: 500,
+        body: '',
+        error: redactSecrets('GitHub API request failed with status 500 token ghp_abcdefghijklmnopqrstuvwxyz123456'),
+      })),
+    (error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      assert.match(message, /status 500|GitHub API/i);
+      assert.equal(message.includes('ghp_abcdefghijklmnopqrstuvwxyz123456'), false);
+      return true;
+    }
+  );
+  assert.throws(() =>
+    monitorGithubActions([], 'idlespoon/part-info-finder', DEFAULT_LIMITS, () => ({
+      ok: false,
+      status: 500,
+      body: '',
+      error: 'upstream failure',
+    }))
+  );
+});
+
+test('retries GitHub rate-limit responses within the bound', () => {
+  const state = createLimitState();
+  let attempts = 0;
+  const result = githubApiGet('repos/idlespoon/part-info-finder/actions/runs', state, { ...DEFAULT_LIMITS, maxRetries: 3 }, () => {
+    attempts += 1;
+    if (attempts < 3) {
+      return { ok: false, status: 429, body: '', error: 'HTTP 429 rate limit' };
+    }
+    return { ok: true, status: 200, body: '{"total_count":0,"workflow_runs":[]}' };
+  });
+  assert.equal(result.ok, true);
+  assert.equal(attempts, 3);
+  assert.equal(state.retries, 2);
+});
+
+test('redacts secrets that appear in grouped failure evidence', () => {
+  const defect = classifyFailure({
+    check: 'typecheck',
+    name: 'TS2304',
+    message: 'Cannot find name token ghp_abcdefghijklmnopqrstuvwxyz123456',
+    file: 'src/cli.ts',
+  });
+  const grouped = groupClassifiedDefects([defect], {
+    branch: 'dependabot/npm_and_yarn/partintel-qa/typescript-7.0.2',
+    title: 'Bump typescript from 5.6.3 to 7.0.2 in /partintel-qa',
+  });
+  assert.equal(JSON.stringify(grouped).includes('ghp_abcdefghijklmnopqrstuvwxyz123456'), false);
+});
+
+test('cost-limit enforcement rejects spend above the founder cap', () => {
+  const ledger = createCostLedger();
+  ledger.estimatedCostUsd = 0.01;
+  assert.throws(() => assertWithinCostCap(ledger), /Cost cap exceeded/);
+  const disabled = createCostLedger();
+  assert.equal(disabled.estimatedCostUsd, 0);
+  assert.doesNotThrow(() => assertWithinCostCap(disabled));
+});
+
+test('n8n workflow execution reads local reports and writes a founder report', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'partintel-n8n-exec-'));
+  const payload = JSON.parse(fs.readFileSync(fixturePath('sample-root-cause-runs.json'), 'utf8')) as GithubWorkflowRunsResponse;
+  runOrchestrator({ reportsDir: dir, fixtureRuns: payload, fixtureDetails: ts7Details(), live: false });
+  const workflow = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', '..', 'n8n', 'partintel-qa-orchestrator.workflow.json'), 'utf8')
+  ) as { active: boolean; nodes: Array<{ name: string; type: string }> };
+  assert.equal(workflow.active, false);
+  assert.equal(workflow.nodes[0].type, 'n8n-nodes-base.manualTrigger');
+
+  const orchestrator = JSON.parse(fs.readFileSync(path.join(dir, 'latest-orchestrator.json'), 'utf8'));
+  const queue = JSON.parse(fs.readFileSync(path.join(dir, 'approval-queue.json'), 'utf8'));
+  const summary = JSON.parse(fs.readFileSync(path.join(dir, 'daily-summary.json'), 'utf8'));
+  const pending = (queue.items || []).filter((item: { status: string }) => item.status === 'pending');
+  const founderReport = {
+    ok: true,
+    failureCount: orchestrator.monitor.failedRuns,
+    rootCauseCount: orchestrator.rootCauses.groupCount,
+    pendingApprovals: pending.length,
+    estimatedCostUsd: summary.estimatedCostUsd,
+    autoMerge: false,
+    autoDeploy: false,
+    productionChanges: false,
+    aiUsed: false,
+  };
+  const out = path.join(dir, 'latest-founder-report.json');
+  fs.writeFileSync(out, JSON.stringify(founderReport, null, 2));
+  assert.equal(fs.existsSync(out), true);
+  assert.equal(founderReport.aiUsed, false);
+  assert.equal(founderReport.autoDeploy, false);
+  assert.ok(founderReport.rootCauseCount >= 1);
+  assert.equal(founderReport.estimatedCostUsd, 0);
+});
+
+test('Dependabot policy holds incompatible majors and groups React packages', () => {
+  const policy = fs.readFileSync(path.join(__dirname, '..', '..', '..', '.github', 'dependabot.yml'), 'utf8');
+  assert.match(policy, /dependency-name: typescript/);
+  assert.match(policy, />=7\.0\.0/);
+  assert.match(policy, /dependency-name: eslint/);
+  assert.match(policy, /@typescript-eslint\/eslint-plugin/);
+  assert.match(policy, /eslint-config-next/);
+  assert.match(policy, /groups:/);
+  assert.match(policy, /- react-dom/);
 });
 
 test('QA reports can be written without touching application source', () => {

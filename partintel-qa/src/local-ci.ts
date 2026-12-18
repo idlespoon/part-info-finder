@@ -95,9 +95,11 @@ export function runLocalCi(): CiReport {
   return {
     generatedAt: new Date().toISOString(),
     project: 'PartIntel',
-    milestone: '0.2.0',
+    milestone: '0.2.2',
     gitRemoteVerified: false,
     productionChanges: false,
+    nodeVersion: process.version,
+    platform: process.platform,
     checks,
     failures,
   };

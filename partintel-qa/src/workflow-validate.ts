@@ -96,6 +96,8 @@ export function requiredChecksPresent(dir: string): WorkflowFinding[] {
     ['unit tests', /npm test|run-tests/],
     ['application build', /npm run build/],
     ['dependency security scanning', /npm audit/],
+    ['secret scanning', /security:scan|secret scan/i],
+    ['workflow validation', /ci:validate|Validate CI/i],
   ] as const;
 
   return required.map(([label, pattern]) => ({
