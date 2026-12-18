@@ -19,7 +19,7 @@ This repository is public. Do not commit secrets, `.env` files, n8n encryption k
 powershell -ExecutionPolicy Bypass -File .\scripts\run-local-ci.ps1
 ```
 
-GitHub Actions run install, typecheck, lint, tests, build, and dependency audit. They do not deploy to production and do not merge to `main`.
+GitHub Actions run install, typecheck, lint, tests, build, and dependency audit. The first public `main` push passed those checks. They do not deploy to production and do not merge to `main`.
 
 ## Founder controls
 

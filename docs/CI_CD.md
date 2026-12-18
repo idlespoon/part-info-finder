@@ -2,7 +2,10 @@
 
 ## Current status
 
-GitHub Actions workflow files are in this repository. [idlespoon/part-info-finder](https://github.com/idlespoon/part-info-finder) is public. Remote check results are recorded only after a verified Actions run.
+[idlespoon/part-info-finder](https://github.com/idlespoon/part-info-finder) is public. The first push to `main` was verified on GitHub Actions:
+
+- [PartIntel CI](https://github.com/idlespoon/part-info-finder/actions/runs/50342582626) succeeded
+- [PartIntel security](https://github.com/idlespoon/part-info-finder/actions/runs/50342582614) succeeded
 
 ## Local commands
 
@@ -48,4 +51,4 @@ There is no deployment job. `mypartintel.com` is currently a Squarespace coming-
 
 ## Remote verification
 
-The founder confirmed this repository stays public. After the first reviewed push, GitHub Actions is the remote source of truth. Until a run is observed, remote CI remains unverified. Production deploy stays disabled. Merges to `main` stay founder-controlled.
+The founder confirmed this repository stays public. The first `main` push produced successful CI and security runs. Ruleset [Protect main](https://github.com/idlespoon/part-info-finder/rules/29922421) now requires those checks and a pull request before later `main` updates. Production deploy stays disabled. Merges stay founder-controlled. Details: [BUILD_0.2.1_REPORT.md](./BUILD_0.2.1_REPORT.md).
