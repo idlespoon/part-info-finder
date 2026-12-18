@@ -5,7 +5,10 @@ import { decideApproval, pendingApprovals, type ApprovalQueue } from './approval
 import { diagnoseFailures } from './diagnose';
 import { collectFailedGithubRuns, failuresFromGithubRun, fetchFailedRunLog, type GithubRunSummary } from './github-ci';
 import { runLocalCi, writeLocalCiReport } from './local-ci';
+import { runFounderOpsReport } from './ops-report';
 import { runOrchestrator } from './orchestrate';
+import type { DependencyPullRequest } from './dependency-policy';
+import type { PullRequestSnapshot } from './pr-readiness';
 import { failuresFromReport, parseFailureLog } from './parse';
 import { scanRepository } from './security-scan';
 import { requiredChecksPresent, validateWorkflowDirectory } from './workflow-validate';
@@ -245,6 +248,47 @@ function approveCommand(): number {
   return 0;
 }
 
+function readN8nStatus(): {
+  workflowStatus: string;
+  lastSuccessfulExecution: string | null;
+  failedExecutions: number | null;
+} {
+  const statusPath = path.join(reportsDir(), 'n8n-status.json');
+  if (!fs.existsSync(statusPath)) {
+    return {
+      workflowStatus: 'inactive-manual-only',
+      lastSuccessfulExecution: null,
+      failedExecutions: null,
+    };
+  }
+  return readJson(statusPath);
+}
+
+function opsReportCommand(): number {
+  const fixturePrs = argValue('--fixture-prs');
+  const fixtureDeps = argValue('--fixture-deps');
+  try {
+    const report = runFounderOpsReport({
+      reportsDir: reportsDir(),
+      n8nFilesDir: n8nFilesDir(),
+      live: !fixturePrs,
+      fixturePullRequests: fixturePrs ? readJson<PullRequestSnapshot[]>(fixturePrs) : undefined,
+      fixtureDependencyPulls: fixtureDeps ? readJson<DependencyPullRequest[]>(fixtureDeps) : undefined,
+      n8nStatus: readN8nStatus(),
+    });
+    console.log(`Founder operations report written to ${path.join(reportsDir(), 'founder-ops-report.json')}`);
+    console.log(`Active failures: ${report.systemHealth.activeFailures}`);
+    console.log(`Merge-ready PRs: ${report.developmentStatus.mergeReadyPullRequests.join(', ') || 'none'}`);
+    console.log(`Estimated cost USD: ${report.automationStatus.estimatedOperatingCostUsd}`);
+    console.log('AI used: false');
+    console.log('Production code modified: false');
+    return 0;
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    return 2;
+  }
+}
+
 function dailySummaryCommand(): number {
   const summaryPath = path.join(reportsDir(), 'daily-summary.json');
   if (!fs.existsSync(summaryPath)) {
@@ -271,7 +315,8 @@ else if (command === 'orchestrate') code = orchestrateCommand();
 else if (command === 'queue') code = queueCommand();
 else if (command === 'approve') code = approveCommand();
 else if (command === 'daily-summary') code = dailySummaryCommand();
+else if (command === 'ops-report') code = opsReportCommand();
 else {
-  console.error('Commands: analyze | validate-ci | security-scan | local-ci | diagnose | collect-ci | orchestrate | queue | approve | daily-summary');
+  console.error('Commands: analyze | validate-ci | security-scan | local-ci | diagnose | collect-ci | orchestrate | queue | approve | daily-summary | ops-report');
 }
 process.exit(code);

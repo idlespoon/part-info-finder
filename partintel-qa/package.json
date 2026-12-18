@@ -19,6 +19,7 @@
     "qa:queue": "npm run build && node dist/src/cli.js queue",
     "qa:approve": "npm run build && node dist/src/cli.js approve",
     "qa:daily-summary": "npm run build && node dist/src/cli.js daily-summary",
+    "qa:ops-report": "npm run build && node dist/src/cli.js ops-report",
     "ci:validate": "npm run build && node dist/src/cli.js validate-ci",
     "security:scan": "npm run build && node dist/src/cli.js security-scan",
     "ci:local": "npm run build && node dist/src/cli.js local-ci"

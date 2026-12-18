@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { containsSecretLikeValue, redactSecrets } from './redact';
+import { findSecretLikeMatch } from './redact';
 
 export interface SecurityFinding {
   file: string;
@@ -41,11 +41,12 @@ export function scanRepository(root: string): SecurityFinding[] {
     if (relative.startsWith('partintel-qa/tests/')) continue;
     if (relative.startsWith('docs/')) continue;
     const text = fs.readFileSync(file, 'utf8');
-    if (containsSecretLikeValue(text) && !relative.endsWith('.env.example')) {
+    const match = relative.endsWith('.env.example') ? null : findSecretLikeMatch(text);
+    if (match) {
       findings.push({
         file: relative,
         ok: false,
-        message: `secret-like value detected: ${redactSecrets(text).slice(0, 80)}`,
+        message: `secret-like value detected (${match.name}): ${match.snippet}`,
       });
     }
   }

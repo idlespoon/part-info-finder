@@ -1,20 +1,28 @@
-# Founder local operations — n8n mount and GitHub token
+# Founder local operations
 
-These steps change local runtime or credentials. They were documented in Build 0.2.5 and were not executed automatically.
+These steps change credentials, shared runtime, merge state, or deployment. Build 0.2.5 documented them and did not execute credential replacement, n8n remount, merge, or deploy.
 
-## Current local n8n mount
+## Current n8n
 
-The running `partintel-n8n` container was started from the Supplier compose project. `/files` currently maps to:
+Local n8n is healthy at `http://127.0.0.1:5679`.
 
-`D:\Program Files (x86)\Grok\Projects\Big Business\partintel-suppliers\partintel-automation\local-files`
+The shared container `partintel-n8n` is still mounted from the Supplier worktree:
 
-DevOps reports are written in this worktree under `partintel-automation/local-files/qa`. The Development Orchestrator can also read `/home/node/.n8n-files/qa`.
+- `/files` → `D:\Program Files (x86)\Grok\Projects\Big Business\partintel-suppliers\partintel-automation\local-files`
+- `/workflows` → Supplier workflows, read-only
+- `/home/node/.n8n` → volume `partintel_n8n_data`
 
-Do not restart n8n while Supplier workflows are in use.
+`/files/qa` is not present. The Development Orchestrator reads `/home/node/.n8n-files/qa`.
+
+Do not recreate the container, delete volumes, change mounts, or restart shared services while Supplier workflows use this environment.
+
+## Manual orchestrator run used in this build
+
+Reports were copied into the existing container path `/home/node/.n8n-files/qa`. The inactive workflow `PartIntel - Development Orchestrator` (`1jmsfPPHb2fLezEw`) was executed with the n8n CLI on unused broker ports. Supplier workflows were not changed.
 
 ## Remount n8n to the DevOps worktree
 
-Run this only when Supplier work can pause. It recreates the shared local n8n container from the DevOps compose file so `/files` maps to this worktree.
+Run this only after founder approval and only when Supplier work can pause:
 
 ```powershell
 cd "D:\Program Files (x86)\Grok\Projects\Big Business\partintel-devops\partintel-automation"
@@ -22,34 +30,24 @@ docker compose down
 docker compose up -d
 ```
 
-Then confirm:
-
-```powershell
-docker inspect partintel-n8n --format "{{json .Mounts}}"
-```
-
-The `/files` source should be the DevOps `local-files` directory. Keep the bind on `127.0.0.1:5679`. Do not enable public webhooks or schedules.
+This recreates the shared container. It was not run.
 
 ## Least-privilege GitHub token
 
-The current `gh` login uses `repo`, `read:org`, and `gist`. Monitoring only needs:
-
-- `actions:read`
-- `contents:read`
-- `metadata:read`
-
-Create a fine-grained personal access token for `idlespoon/part-info-finder` with those read permissions. Then sign in with that token:
+Create a fine-grained personal access token for `idlespoon/part-info-finder` with `actions:read`, `contents:read`, and `metadata:read`. Sign in with that token only after it can list Actions runs.
 
 ```powershell
 gh auth login
 ```
 
-Do not paste the token into chat, reports, or source files. Do not revoke the current login until the new read-only login can list Actions runs.
+Do not paste the token into chat, reports, or source files. Do not revoke the current login until the replacement is tested.
 
 ## Still founder-controlled
 
 - Merge to `main`
-- Production deploy
+- Production deploy or Vercel promote
+- Closing remaining dependency pull requests
 - Paid AI or Cursor Cloud Agent spend
 - Autonomous code changes
 - n8n schedules or public webhooks
+- Shared container restart or remount

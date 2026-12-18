@@ -3,20 +3,27 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { analyzeFailures, analyzeReport } from '../src/analyze';
-import { createApprovalQueue, decideApproval, enqueueFounderGate, enqueueRootCauseReviews, pendingApprovals } from '../src/approval-queue';
+import { createApprovalQueue, decideApproval, enqueueFounderGate, enqueueRootCauseReviews, pendingApprovals, supersedeRegroupedReviews } from '../src/approval-queue';
 import { classifyFailure } from '../src/classify';
 import { assertWithinCostCap, createCostLedger } from '../src/costs';
 import { diagnoseFailures } from '../src/diagnose';
 import { fingerprintFailure } from '../src/fingerprint';
 import { failuresFromGithubRun, type GithubRunSummary } from '../src/github-ci';
-import { githubApiGet } from '../src/github-api';
+import { describeGithubCredentials, githubApiGet } from '../src/github-api';
 import { createLimitState, DEFAULT_LIMITS } from '../src/limits';
 import { monitorFromRunList, monitorGithubActions, type GithubWorkflowRunsResponse } from '../src/monitor';
 import { runOrchestrator } from '../src/orchestrate';
 import { parseFailureLog, stripGithubLogLine } from '../src/parse';
-import { containsSecretLikeValue, redactSecrets } from '../src/redact';
+import { containsSecretLikeValue, findSecretLikeMatch, redactSecrets } from '../src/redact';
+import { scanRepository } from '../src/security-scan';
+import { auditSeverityForPackage } from '../src/audit-severity';
 import { withBoundedRetry } from '../src/retry';
+import { classifyDependencyPullRequests } from '../src/dependency-policy';
+import { updateIssueLifecycle } from '../src/issue-lifecycle';
+import { runFounderOpsReport } from '../src/ops-report';
+import { evaluatePullRequestReadiness, type PullRequestSnapshot } from '../src/pr-readiness';
 import { groupClassifiedDefects, groupMonitorFailures } from '../src/root-cause';
+import type { DependencyPullRequest } from '../src/dependency-policy';
 import type { CiReport, KnownIssue } from '../src/types';
 
 let passed = 0;
@@ -316,6 +323,25 @@ test('groups repeated TypeScript compiler errors into one root cause', () => {
   assert.ok((tsGroup?.errorCodes.length || 0) >= 3);
 });
 
+test('does not describe a TypeScript 6 bump as a TypeScript 7 compiler failure', () => {
+  const grouped = groupClassifiedDefects(
+    [
+      classifyFailure({
+        check: 'typecheck',
+        name: 'TS2304',
+        message: "Cannot find name 'process'.",
+      }),
+    ],
+    {
+      branch: 'dependabot/npm_and_yarn/partintel-qa/typescript-6.0.3',
+      title: 'Bump typescript from 5.6.3 to 6.0.3 in /partintel-qa',
+    }
+  );
+  assert.equal(grouped.length, 1);
+  assert.match(grouped[0].signature, /compiler-upgrade/);
+  assert.equal(/TypeScript 7/.test(grouped[0].rootCause), false);
+});
+
 test('groups duplicate workflow failures for the same TypeScript bump', () => {
   const payload = JSON.parse(fs.readFileSync(fixturePath('sample-root-cause-runs.json'), 'utf8')) as GithubWorkflowRunsResponse;
   const report = monitorFromRunList(payload, [], ts7Details());
@@ -489,6 +515,169 @@ test('Dependabot policy holds incompatible majors and groups React packages', ()
   assert.match(policy, /eslint-config-next/);
   assert.match(policy, /groups:/);
   assert.match(policy, /- react-dom/);
+});
+
+test('classifies held, paired, security, and ordinary dependency pull requests', () => {
+  const prs = JSON.parse(fs.readFileSync(fixturePath('sample-dependabot-prs.json'), 'utf8')) as DependencyPullRequest[];
+  const classified = classifyDependencyPullRequests(prs);
+  assert.equal(classified.find((item) => item.number === 5)?.classification, 'BLOCKED_BY_POLICY');
+  assert.equal(classified.find((item) => item.number === 4)?.classification, 'BLOCKED_BY_POLICY');
+  assert.equal(classified.find((item) => item.number === 3)?.classification, 'REQUIRES_SECURITY_REVIEW');
+  assert.equal(classified.find((item) => item.number === 8)?.classification, 'REQUIRES_SECURITY_REVIEW');
+  assert.equal(classified.find((item) => item.number === 12)?.classification, 'STILL_RELEVANT');
+  assert.equal(classified.find((item) => item.number === 7)?.classification, 'BLOCKED_BY_POLICY');
+  assert.equal(classified.find((item) => item.number === 5)?.recommendClose, true);
+  assert.equal(classified.find((item) => item.number === 99)?.classification, 'REQUIRES_SECURITY_REVIEW');
+  assert.equal(classified.find((item) => item.number === 99)?.recommendClose, false);
+  assert.equal(classified.find((item) => item.number === 100)?.classification, 'OBSOLETE');
+});
+
+test('maps npm audit severity to the named package instead of the pull request title', () => {
+  const report = {
+    vulnerabilities: {
+      eslint: { severity: 'moderate' },
+      '@typescript-eslint/parser': { severity: 'moderate' },
+    },
+  };
+  assert.equal(auditSeverityForPackage(report, 'eslint'), 'moderate');
+  assert.equal(auditSeverityForPackage(report, '@typescript-eslint/parser'), 'moderate');
+  assert.equal(auditSeverityForPackage(report, 'eslint-config-next'), 'none');
+  assert.equal(auditSeverityForPackage(report, 'typescript'), 'none');
+});
+
+test('secret scan reports the matched pattern instead of the first source line', () => {
+  const fixture = "process.env.CLERK_SECRET_KEY = 'sk_test_example';";
+  const match = findSecretLikeMatch(fixture);
+  assert.equal(containsSecretLikeValue('placeholder'), false);
+  assert.equal(match?.name, 'clerk-secret');
+  assert.equal((match?.snippet || '').includes('sk_test_example'), false);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'partintel-scan-'));
+  fs.writeFileSync(path.join(dir, '.gitignore'), '.env\n');
+  fs.writeFileSync(path.join(dir, 'fixture.ts'), "import { mkdtempSync } from 'fs';\n" + fixture + '\n');
+  const findings = scanRepository(dir);
+  const failed = findings.find((item) => item.file === 'fixture.ts');
+  assert.equal(failed?.ok, false);
+  assert.match(failed?.message || '', /clerk-secret/);
+  assert.equal((failed?.message || '').includes('mkdtempSync'), false);
+});
+
+test('groups the same secret-scan failure across QA and security jobs', () => {
+  const grouped = groupClassifiedDefects(
+    [
+      classifyFailure({
+        check: 'secrets',
+        name: 'partinfo-finder/tests/build-0.3.2.test.ts',
+        message: '[QA foundation] secret-like value detected: import { mkdtempSync } from \'fs\';',
+      }),
+      classifyFailure({
+        check: 'secrets',
+        name: 'partinfo-finder/tests/build-0.3.2.test.ts',
+        message: '[Secret and workflow controls] secret-like value detected: import { mkdtempSync } from \'fs\';',
+      }),
+    ],
+    { branch: 'feature/mvp-0.3.1', title: 'Build 0.3.2 MVP preview readiness' }
+  );
+  assert.equal(grouped.length, 1);
+  assert.equal(grouped[0].module, 'partinfo-finder');
+});
+
+test('supersedes regrouped pending reviews for the same underlying failure', () => {
+  const queue = createApprovalQueue([
+    {
+      id: 'approval-root-old',
+      rootCauseId: 'old-secret-group',
+      action: 'review-defect',
+      title: 'Review root cause [SECRET_EXPOSURE] repository: leak',
+      status: 'pending',
+      requiresFounderApproval: true,
+      autoApproved: false,
+      createdAt: '2026-12-18T18:00:00.000Z',
+      evidence: ['FAIL  partinfo-finder/tests/build-0.3.2.test.ts — secret-like value detected'],
+    },
+  ]);
+  const groups = groupClassifiedDefects(
+    [
+      classifyFailure({
+        check: 'secrets',
+        name: 'partinfo-finder/tests/build-0.3.2.test.ts',
+        message: 'secret-like value detected',
+      }),
+    ],
+    { branch: 'feature/mvp-0.3.1' }
+  );
+  enqueueRootCauseReviews(queue, groups);
+  supersedeRegroupedReviews(queue, groups);
+  const pendingSecrets = pendingApprovals(queue).filter((item) => /SECRET_EXPOSURE/.test(item.title));
+  assert.equal(pendingSecrets.length, 1);
+  assert.equal(queue.items.find((item) => item.id === 'approval-root-old')?.status, 'superseded');
+});
+
+test('tracks pull request readiness from required checks', () => {
+  const prs = JSON.parse(fs.readFileSync(fixturePath('sample-open-prs.json'), 'utf8')) as PullRequestSnapshot[];
+  const ready = evaluatePullRequestReadiness(prs[0]);
+  const blocked = evaluatePullRequestReadiness(prs[1]);
+  assert.equal(ready.readiness, 'merge-ready');
+  assert.equal(blocked.readiness, 'blocked');
+  assert.ok(blocked.failingChecks.includes('QA foundation'));
+  const conflicting = evaluatePullRequestReadiness({
+    ...prs[0],
+    mergeable: 'CONFLICTING',
+  });
+  assert.equal(conflicting.readiness, 'blocked');
+});
+
+test('records issue lifecycle without reopening resolved root causes as duplicates', () => {
+  const payload = JSON.parse(fs.readFileSync(fixturePath('sample-root-cause-runs.json'), 'utf8')) as GithubWorkflowRunsResponse;
+  const report = monitorFromRunList(payload, [], ts7Details());
+  const grouped = groupMonitorFailures(report.runs);
+  const first = updateIssueLifecycle([], grouped, '2026-12-18T18:00:00.000Z');
+  assert.equal(first.open.length, grouped.groupCount);
+  assert.equal(first.newFailures.length, grouped.groupCount);
+  const second = updateIssueLifecycle([...first.open, ...first.resolved], grouped, '2026-12-18T19:00:00.000Z');
+  assert.equal(second.newFailures.length, 0);
+  const cleared = updateIssueLifecycle([...second.open, ...second.resolved], { ...grouped, groups: [], groupCount: 0, defectCount: 0, failedRuns: 0 }, '2026-12-18T20:00:00.000Z');
+  assert.equal(cleared.open.length, 0);
+  assert.equal(cleared.resolvedThisPoll.length, grouped.groupCount);
+});
+
+test('founder operations report includes required dashboard sections and no secrets', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'partintel-ops-'));
+  const payload = JSON.parse(fs.readFileSync(fixturePath('sample-root-cause-runs.json'), 'utf8')) as GithubWorkflowRunsResponse;
+  runOrchestrator({ reportsDir: dir, fixtureRuns: payload, fixtureDetails: ts7Details(), live: false });
+  const report = runFounderOpsReport({
+    reportsDir: dir,
+    live: false,
+    fixturePullRequests: JSON.parse(fs.readFileSync(fixturePath('sample-open-prs.json'), 'utf8')) as PullRequestSnapshot[],
+    fixtureDependencyPulls: JSON.parse(fs.readFileSync(fixturePath('sample-dependabot-prs.json'), 'utf8')) as DependencyPullRequest[],
+    n8nStatus: { workflowStatus: 'inactive-manual-only', lastSuccessfulExecution: '2026-12-18T18:02:43.954Z', failedExecutions: 1 },
+  });
+  assert.equal(report.milestone, '0.2.5');
+  assert.equal(report.aiUsed, false);
+  assert.equal(report.autoDeploy, false);
+  assert.ok(report.systemHealth.rootCauseCount >= 1);
+  assert.ok(report.developmentStatus.mergeReadyPullRequests.includes(14));
+  assert.ok(report.developmentStatus.blockedPullRequests.includes(5));
+  assert.equal(report.automationStatus.estimatedOperatingCostUsd, 0);
+  assert.ok(report.founderDecisions.length > 0);
+  assert.equal(JSON.stringify(report).includes('ghp_'), false);
+  assert.equal(fs.existsSync(path.join(dir, 'founder-ops-report.json')), true);
+});
+
+test('n8n integration stays local, inactive, and free of deploy credentials', () => {
+  const workflow = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', '..', 'n8n', 'partintel-qa-orchestrator.workflow.json'), 'utf8')
+  ) as { active: boolean; nodes: Array<{ type: string; parameters?: { jsCode?: string } }> };
+  const code = workflow.nodes.map((node) => node.parameters?.jsCode || '').join('\n');
+  assert.equal(workflow.active, false);
+  assert.equal(workflow.nodes.some((node) => /webhook/i.test(node.type)), false);
+  assert.equal(/vercel|neon|clerk|openai|anthropic/i.test(code), false);
+  assert.match(code, /\/files\/qa|\/home\/node\/\.n8n-files\/qa/);
+});
+
+test('credential descriptions stay read-only and out of reports', () => {
+  const described = describeGithubCredentials();
+  assert.equal(described.storedInRepo, false);
+  assert.deepEqual(described.recommendedScopes, ['actions:read', 'contents:read', 'metadata:read']);
 });
 
 test('QA reports can be written without touching application source', () => {

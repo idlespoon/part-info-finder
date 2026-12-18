@@ -5,6 +5,7 @@ import {
   enqueueFounderGate,
   enqueueRootCauseReviews,
   supersedePerErrorReviews,
+  supersedeRegroupedReviews,
   type ApprovalQueue,
 } from './approval-queue';
 import { assertWithinCostCap, createCostLedger, recordGithubApiUsage, type CostLedger } from './costs';
@@ -66,6 +67,7 @@ export function runOrchestrator(options: {
   const rootCauses = groupMonitorFailures(monitor.runs);
   supersedePerErrorReviews(queue);
   enqueueRootCauseReviews(queue, rootCauses.groups);
+  supersedeRegroupedReviews(queue, rootCauses.groups);
   enqueueFounderGate(queue, 'code-change', 'Any corrective code change requires founder approval');
   enqueueFounderGate(queue, 'pull-request', 'Pull request creation requires founder approval');
   enqueueFounderGate(queue, 'merge', 'Merge to main requires founder approval');

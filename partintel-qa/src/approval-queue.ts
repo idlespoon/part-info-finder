@@ -118,6 +118,37 @@ function resolvedMatch(item: ApprovalItem, rootCauseId: string): boolean {
   );
 }
 
+function filesFromEvidence(values: string[] | undefined): string[] {
+  return [...new Set((values || []).join(' ').match(/[\w./-]+\.(?:ts|tsx|js|jsx)/g) || [])];
+}
+
+export function supersedeRegroupedReviews(queue: ApprovalQueue, groups: RootCauseGroup[]): ApprovalQueue {
+  const currentIds = new Set(groups.map((group) => group.rootCauseId));
+  for (const item of queue.items) {
+    if (item.action !== 'review-defect' || item.status !== 'pending' || !item.rootCauseId) continue;
+    if (currentIds.has(item.rootCauseId)) continue;
+    const itemFiles = filesFromEvidence([...(item.evidence || []), item.title]);
+    const match = groups.find((group) => {
+      if (!item.title.includes(`[${group.defectClass}]`)) return false;
+      const groupFiles = group.files.length ? group.files : filesFromEvidence(group.evidence);
+      return itemFiles.some((file) => groupFiles.includes(file));
+    });
+    if (!match) continue;
+    item.status = 'superseded';
+    item.resolutionStatus = 'superseded';
+    item.decisionNote = `Superseded because the same underlying failure was regrouped as ${match.rootCauseId}.`;
+    const current = queue.items.find(
+      (entry) => entry.action === 'review-defect' && entry.rootCauseId === match.rootCauseId && entry.status === 'pending'
+    );
+    if (current) {
+      current.evidence = mergeUnique(current.evidence, item.evidence || []);
+      current.runIds = [...new Set([...(current.runIds || []), ...(item.runIds || [])])];
+    }
+  }
+  queue.generatedAt = new Date().toISOString();
+  return queue;
+}
+
 export function enqueueRootCauseReviews(queue: ApprovalQueue, groups: RootCauseGroup[]): ApprovalQueue {
   const now = new Date().toISOString();
   for (const group of groups) {
@@ -129,6 +160,7 @@ export function enqueueRootCauseReviews(queue: ApprovalQueue, groups: RootCauseG
       pending.occurrenceCount = (pending.occurrenceCount || 0) + group.occurrenceCount;
       pending.recurrenceCount = (pending.recurrenceCount || 1) + 1;
       pending.lastSeenAt = now;
+      pending.title = `Review root cause [${group.defectClass}] ${group.dependency || group.module}: ${group.rootCause}`;
       pending.evidence = mergeUnique(pending.evidence, group.evidence).slice(0, 40);
       pending.evidenceKeys = mergeUnique(pending.evidenceKeys, keys);
       pending.fingerprints = mergeUnique(pending.fingerprints, group.fingerprints);

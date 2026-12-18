@@ -1,0 +1,50 @@
+[
+  {
+    "number": 3,
+    "title": "Bump eslint from 8.57.1 to 10.17.0 in /partintel-qa",
+    "state": "OPEN",
+    "currentAuditSeverity": "moderate"
+  },
+  {
+    "number": 4,
+    "title": "Bump react-dom from 19.1.4 to 19.3.1 in /partinfo-finder",
+    "state": "OPEN",
+    "currentAuditSeverity": "none"
+  },
+  {
+    "number": 5,
+    "title": "Bump typescript from 5.6.3 to 7.0.2 in /partintel-qa",
+    "state": "OPEN",
+    "currentAuditSeverity": "none"
+  },
+  {
+    "number": 7,
+    "title": "Bump eslint-config-next from 15.5.31 to 16.5.1 in /partinfo-finder",
+    "state": "OPEN",
+    "currentAuditSeverity": "none"
+  },
+  {
+    "number": 8,
+    "title": "Bump @typescript-eslint/parser from 7.18.0 to 8.76.0 in /partintel-qa",
+    "state": "OPEN",
+    "currentAuditSeverity": "moderate"
+  },
+  {
+    "number": 12,
+    "title": "Bump @clerk/nextjs from 6.39.12 to 7.15.0 in /partinfo-finder",
+    "state": "OPEN",
+    "currentAuditSeverity": "none"
+  },
+  {
+    "number": 99,
+    "title": "Bump example-lib from 1.0.0 to 1.0.1",
+    "state": "OPEN",
+    "labels": ["security"],
+    "body": "Dependabot security update for GHSA-xxxx"
+  },
+  {
+    "number": 100,
+    "title": "Bump obsolete-lib from 1.0.0 to 1.0.1",
+    "state": "CLOSED"
+  }
+]

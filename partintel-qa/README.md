@@ -20,7 +20,11 @@ npm run qa:collect-ci
 npm run qa:orchestrate
 npm run qa:queue
 npm run qa:daily-summary
+npm run qa:ops-report
 ```
+
+See `docs/AUTONOMOUS_QA_OPERATIONS.md` and `docs/GITHUB_INTEGRATION.md`.
+
 
 Analyze a CI report:
 

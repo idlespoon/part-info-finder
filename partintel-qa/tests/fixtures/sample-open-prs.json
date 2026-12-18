@@ -1,0 +1,32 @@
+[
+  {
+    "number": 14,
+    "title": "Add CI diagnosis, root-cause grouping, and Dependabot policy",
+    "state": "OPEN",
+    "isDraft": false,
+    "mergeable": "MERGEABLE",
+    "headRefName": "feature/devops-0.2.1",
+    "checks": [
+      { "name": "QA foundation", "conclusion": "SUCCESS", "status": "COMPLETED" },
+      { "name": "Automation unit tests", "conclusion": "SUCCESS", "status": "COMPLETED" },
+      { "name": "Next.js application", "conclusion": "SUCCESS", "status": "COMPLETED" },
+      { "name": "Dependency security scanning", "conclusion": "SUCCESS", "status": "COMPLETED" },
+      { "name": "Secret and workflow controls", "conclusion": "SUCCESS", "status": "COMPLETED" }
+    ]
+  },
+  {
+    "number": 5,
+    "title": "Bump typescript from 5.6.3 to 7.0.2 in /partintel-qa",
+    "state": "OPEN",
+    "isDraft": false,
+    "mergeable": "MERGEABLE",
+    "headRefName": "dependabot/npm_and_yarn/partintel-qa/typescript-7.0.2",
+    "checks": [
+      { "name": "QA foundation", "conclusion": "FAILURE", "status": "COMPLETED" },
+      { "name": "Automation unit tests", "conclusion": "SUCCESS", "status": "COMPLETED" },
+      { "name": "Next.js application", "conclusion": "SUCCESS", "status": "COMPLETED" },
+      { "name": "Dependency security scanning", "conclusion": "SUCCESS", "status": "COMPLETED" },
+      { "name": "Secret and workflow controls", "conclusion": "FAILURE", "status": "COMPLETED" }
+    ]
+  }
+]

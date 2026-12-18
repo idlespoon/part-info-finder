@@ -58,8 +58,11 @@ function uniqueNumbers(values: Array<number | undefined>): number[] {
   return [...new Set(values.filter((value): value is number => typeof value === 'number'))];
 }
 
-export function moduleFromContext(context: RootCauseContext = {}): string {
-  const blob = `${context.branch || ''} ${context.title || ''} ${context.job || ''} ${context.workflow || ''}`.toLowerCase();
+export function moduleFromContext(context: RootCauseContext = {}, extra = ''): string {
+  const blob = `${context.branch || ''} ${context.title || ''} ${context.job || ''} ${context.workflow || ''} ${extra}`.toLowerCase();
+  if (blob.includes('partinfo-finder/') || blob.includes('partinfo-finder\\')) return 'partinfo-finder';
+  if (blob.includes('partintel-automation/') || blob.includes('partintel-automation\\')) return 'partintel-automation';
+  if (blob.includes('partintel-qa/') || blob.includes('partintel-qa\\')) return 'partintel-qa';
   if (blob.includes('partintel-qa') || blob.includes('qa foundation')) return 'partintel-qa';
   if (blob.includes('partinfo-finder') || blob.includes('next.js')) return 'partinfo-finder';
   if (blob.includes('partintel-automation') || blob.includes('supplier')) return 'partintel-automation';
@@ -113,17 +116,21 @@ export function rootCauseSignature(defect: ClassifiedDefect, context: RootCauseC
   dependency?: string;
   module: string;
 } {
-  const moduleName = moduleFromContext(context);
-  const dependency = dependencyFromContext(context);
   const blob = blobOf(defect, context);
+  const moduleName = moduleFromContext(context, blob);
+  const dependency = dependencyFromContext(context);
   const dependabot = Boolean(dependency) || /dependabot|bump .+ from /i.test(`${context.branch || ''} ${context.title || ''}`);
 
   if (dependabot && dependency) {
     if (/typescript/i.test(dependency) && !/eslint/i.test(dependency)) {
+      const typescript7 = /(?:to 7\.|typescript-7)/i.test(`${context.title || ''} ${context.branch || ''}`);
       return {
-        signature: `dependabot:${dependency}:${moduleName}:compiler-compatibility`,
-        rootCause:
-          'TypeScript 7 no longer auto-includes Node globals. The QA tsconfig does not set "types": ["node"], so one compiler bump produces many missing-name errors.',
+        signature: typescript7
+          ? `dependabot:${dependency}:${moduleName}:compiler-compatibility`
+          : `dependabot:${dependency}:${moduleName}:compiler-upgrade`,
+        rootCause: typescript7
+          ? 'TypeScript 7 no longer auto-includes Node globals. The QA tsconfig does not set "types": ["node"], so one compiler bump produces many missing-name errors.'
+          : `The TypeScript bump in ${moduleName} failed required CI. Inspect the compiler errors before any upgrade.`,
         dependency,
         module: moduleName,
       };
@@ -145,10 +152,18 @@ export function rootCauseSignature(defect: ClassifiedDefect, context: RootCauseC
         module: moduleName,
       };
     }
-    if (/^eslint$/i.test(dependency) || /eslint-config-next/i.test(dependency) || /eresolve|peer dependenc|conflicting peer/i.test(blob)) {
+    if (/^eslint$/i.test(dependency) || /eslint-config-next/i.test(dependency)) {
       return {
         signature: `dependabot:${dependency}:${moduleName}:peer-dependency`,
         rootCause: `The ${dependency} bump conflicts with the currently pinned lint toolchain peers in ${moduleName}.`,
+        dependency,
+        module: moduleName,
+      };
+    }
+    if (/eresolve|peer dependenc|conflicting peer/i.test(blob)) {
+      return {
+        signature: `dependabot:${dependency}:${moduleName}:peer-dependency`,
+        rootCause: `The ${dependency} bump conflicts with currently installed peer dependencies in ${moduleName}.`,
         dependency,
         module: moduleName,
       };

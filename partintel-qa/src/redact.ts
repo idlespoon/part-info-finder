@@ -33,16 +33,31 @@ export function redactSecrets(input: string): string {
   return output;
 }
 
-export function containsSecretLikeValue(input: string): boolean {
-  return SECRET_PATTERNS.some((item) => {
+export interface SecretLikeMatch {
+  name: string;
+  snippet: string;
+}
+
+export function findSecretLikeMatch(input: string): SecretLikeMatch | null {
+  for (const item of SECRET_PATTERNS) {
     item.pattern.lastIndex = 0;
     if (item.name !== 'generic-secret-assign') {
-      return item.pattern.test(input);
+      const match = item.pattern.exec(input);
+      if (match) {
+        return { name: item.name, snippet: redactSecrets(match[0]).slice(0, 80) };
+      }
+      continue;
     }
     let match: RegExpExecArray | null;
     while ((match = item.pattern.exec(input)) !== null) {
-      if (!isPlaceholderAssignment(match[0])) return true;
+      if (!isPlaceholderAssignment(match[0])) {
+        return { name: item.name, snippet: redactSecrets(match[0]).slice(0, 80) };
+      }
     }
-    return false;
-  });
+  }
+  return null;
+}
+
+export function containsSecretLikeValue(input: string): boolean {
+  return findSecretLikeMatch(input) !== null;
 }

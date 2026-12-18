@@ -27,6 +27,7 @@ npm run qa:collect-ci
 npm run qa:orchestrate
 npm run qa:queue
 npm run qa:daily-summary
+npm run qa:ops-report
 ```
 
 Known open issues can be supplied as JSON:
