@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { canAccessAdmin, supplierRoleRestricted } from '@/lib/auth/access';
 import { readClerkUser } from '@/lib/auth/session';
 import { clerkConfigured } from '@/lib/config';
@@ -26,6 +27,9 @@ export default async function AdminPage() {
   return (
     <div className="space-y-4">
       <h1 className="text-3xl font-semibold text-navy-800">RFQ administration</h1>
+      <p>
+        <Link href="/admin/feedback">Review feedback and shared costs</Link>
+      </p>
       <p className="text-sm text-slate-600">
         Demonstration RFQs stay labeled. This page is restricted to configured administrators.
       </p>

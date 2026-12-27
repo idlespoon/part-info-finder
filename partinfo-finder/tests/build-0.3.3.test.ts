@@ -42,8 +42,8 @@ describe('Clerk authentication repair', () => {
     expect(pkg.dependencies['@clerk/nextjs']).toMatch(/\^?7\./);
     expect(header).toContain('Show');
     expect(header).not.toContain('SignedIn');
-    expect(layout).toContain('<ClerkProvider>');
-    expect(layout.indexOf('<body>')).toBeLessThan(layout.indexOf('<ClerkProvider>'));
+    expect(layout).toContain('<ClerkProvider');
+    expect(layout.indexOf('<body>')).toBeLessThan(layout.indexOf('<ClerkProvider'));
   });
 
   it('keeps Clerk configuration explicit and rejects incomplete keys', () => {

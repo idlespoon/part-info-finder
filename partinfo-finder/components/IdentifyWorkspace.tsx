@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { FeedbackForm } from '@/components/account/FeedbackForm';
 import { useMemo, useState } from 'react';
 import { clarificationProgress } from '@/lib/clarify/engine';
 import { formatSpecification, readableEvidenceKind, readableFieldLabel } from '@/lib/format/labels';
@@ -49,9 +50,11 @@ interface SessionPayload {
 export function IdentifyWorkspace({
   initialMode,
   clerkEnabled,
+  signedIn = false,
 }: {
   initialMode: IdentifyMode | null;
   clerkEnabled: boolean;
+  signedIn?: boolean;
 }) {
   const [modes, setModes] = useState<IdentifyMode[]>(initialMode ? [initialMode] : []);
   const [text, setText] = useState('');
@@ -513,6 +516,12 @@ export function IdentifyWorkspace({
               <p className="mt-2 text-sm">
                 <Link href={`/compare?partId=${match.part.id}`}>Compare supplier options</Link>
               </p>
+              <details className="mt-3 rounded-md border border-slate-200 p-3 text-sm">
+                <summary className="cursor-pointer font-medium">Is this the right part?</summary>
+                <div className="mt-3">
+                  <FeedbackForm partId={match.part.id} signedIn={signedIn} />
+                </div>
+              </details>
               <div className="mt-4 space-y-3">
                 {offers.map((offer) => (
                   <div key={offer.offering.id} className="rounded-md bg-slate-50 p-3 text-sm">

@@ -1,8 +1,13 @@
 import { Suspense } from 'react';
 import { SignIn } from '@clerk/nextjs';
+import { welcomeUrl } from '@/lib/account/forms';
 import { clerkConfigured } from '@/lib/config';
 
-export default function SignInPage() {
+export default async function SignInPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ redirect_url?: string | string[] }>;
+}) {
   if (!clerkConfigured()) {
     return (
       <p>
@@ -11,9 +16,10 @@ export default function SignInPage() {
       </p>
     );
   }
+  const { redirect_url: next } = await searchParams;
   return (
     <Suspense fallback={<p>Loading sign-in…</p>}>
-      <SignIn />
+      <SignIn signUpForceRedirectUrl={welcomeUrl([next].flat()[0])} />
     </Suspense>
   );
 }

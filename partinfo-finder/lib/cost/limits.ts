@@ -44,3 +44,14 @@ export function estimateIdentificationCost(mode: 'demo' | 'paid', requestCount: 
   if (requestCount <= 0) return 0;
   return null;
 }
+
+export function checkHourlyLimit(key: string, limit: number, now = Date.now()): boolean {
+  const current = buckets.get(key);
+  if (!current || current.resetAt <= now) {
+    buckets.set(key, { count: 1, resetAt: now + 60 * 60 * 1000 });
+    return true;
+  }
+  if (current.count >= limit) return false;
+  current.count += 1;
+  return true;
+}

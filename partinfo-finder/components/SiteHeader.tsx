@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { Show, SignInButton, UserButton } from '@clerk/nextjs';
+import { demoAccountsEnabled } from '@/lib/account/identity';
 import { clerkConfigured } from '@/lib/config';
 
 export function SiteHeader() {
@@ -16,12 +17,15 @@ export function SiteHeader() {
           <Link href="/search">Catalog search</Link>
           <Link href="/compare">Compare</Link>
           <Link href="/rfq/new">RFQ</Link>
+          <Link href="/feedback">Feedback</Link>
+          {demoAccountsEnabled() ? <Link href="/account">Account</Link> : null}
           {clerk ? (
             <Suspense fallback={<span className="text-slate-500">Account</span>}>
               <Show when="signed-out">
                 <SignInButton />
               </Show>
               <Show when="signed-in">
+                <Link href="/account">Account</Link>
                 <UserButton />
               </Show>
             </Suspense>

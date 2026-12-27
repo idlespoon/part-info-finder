@@ -27,6 +27,14 @@ If port 3000 is free, open http://127.0.0.1:3000. On this workstation, a forward
 
 On this Windows machine, a short junction `D:\pi-web` points at `partinfo-finder` so npm can extract packages reliably.
 
+## Accounts, feedback, and material costs
+
+- New sign-ups land on `/welcome` to fill in a profile and choose whether to share material costs. The box starts unticked and is optional.
+- `/account` holds the profile, saved parts, history, material costs, and privacy controls. `/admin/feedback` is where administrators reply to and publish feedback.
+- `drizzle/0002_accounts_feedback.sql` must be applied before this version is deployed. It only adds tables.
+- When the consent wording in `lib/account/consent.ts` changes, change its version too.
+- The limits on typical prices are in `lib/account/prices.ts`, with the reason for them.
+
 ## Safety
 
 - Uploaded files stay private. Local demonstration uses `.data/`. A configured Neon preview stores file bytes server-side and still requires the owner cookie or matching Clerk user.

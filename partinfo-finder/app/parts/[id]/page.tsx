@@ -1,3 +1,4 @@
+import { PartCommunity } from '@/components/account/PartCommunity';
 import { notFound } from 'next/navigation';
 import { getPart, getSupplier, listOfferingsForPart } from '@/lib/catalog/repository';
 import { presentBuyerComparison } from '@/lib/compare/presentation';
@@ -66,6 +67,7 @@ export default async function PartPage({ params }: { params: Promise<{ id: strin
           );
         })}
       </section>
+      <PartCommunity part={part} />
     </div>
   );
 }

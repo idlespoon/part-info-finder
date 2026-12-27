@@ -1,4 +1,5 @@
 import { IdentifyWorkspace } from '@/components/IdentifyWorkspace';
+import { readAccount } from '@/lib/account/identity';
 import { clerkConfigured } from '@/lib/config';
 
 export default async function IdentifyPage({
@@ -13,5 +14,11 @@ export default async function IdentifyPage({
       : params.mode === 'describe'
         ? 'describe'
         : null;
-  return <IdentifyWorkspace initialMode={mode} clerkEnabled={clerkConfigured()} />;
+  return (
+    <IdentifyWorkspace
+      initialMode={mode}
+      clerkEnabled={clerkConfigured()}
+      signedIn={Boolean(await readAccount())}
+    />
+  );
 }
